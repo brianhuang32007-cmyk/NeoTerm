@@ -93,3 +93,7 @@ scripts/        smoke test and icon generator
 | `npm test` | start the real app in a hidden window and drive it end to end |
 | `npm run icon` | redraw `assets/icon.png` |
 | `npm run dist` | build the `.app` and `.dmg` |
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it.

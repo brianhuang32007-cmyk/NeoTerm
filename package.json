@@ -3,6 +3,8 @@
   "productName": "NeoTerm",
   "version": "0.1.0",
   "description": "A customizable terminal with a better UI.",
+  "license": "MIT",
+  "author": "Brian Huang",
   "type": "module",
   "main": "src/main/main.js",
   "repository": {
