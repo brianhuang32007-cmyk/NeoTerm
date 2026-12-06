@@ -23,7 +23,9 @@ fs.writeFileSync(path.join(home, 'project', '.git', 'HEAD'), 'ref: refs/heads/fe
 fs.writeFileSync(path.join(home, '.zshrc'), '');
 fs.mkdirSync(configDir, { recursive: true });
 fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({
-  shell: { program: '/bin/zsh', startIn: home, env: { HOME: home } },
+  // No shell program, so the default (your login shell, via $SHELL) is what
+  // gets tested; SHELL is pinned to zsh in the launch environment below.
+  shell: { startIn: home, env: { HOME: home } },
   appearance: { statusBar: true }, // off by default, but several checks read it
 }));
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -38,7 +40,7 @@ const check = (name, ok, detail = '') => {
 const app = await electron.launch({
   args: [root],
   cwd: root,
-  env: { ...process.env, NEOTERM_TEST: '1', NEOTERM_CONFIG_DIR: configDir, NEOTERM_USER_DATA: path.join(tmp, 'userdata') },
+  env: { ...process.env, SHELL: '/bin/zsh', NEOTERM_TEST: '1', NEOTERM_CONFIG_DIR: configDir, NEOTERM_USER_DATA: path.join(tmp, 'userdata') },
 });
 const page = await app.firstWindow();
 page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));

@@ -94,7 +94,10 @@ export class PtyManager {
 
   /** Start a shell for a window. Returns { id, pid, shell } or { error }. */
   create(webContents, config, { cols, rows, cwd } = {}) {
-    const shell = expandHome(config.shell.program.trim()) || defaultShell();
+    // An empty setting means your login shell. (expandHome('') is your home
+    // folder, so it must not see the empty case: that would try to run a folder.)
+    const program = config.shell.program.trim();
+    const shell = program ? expandHome(program) : defaultShell();
     const shellName = processName(shell);
     const args = config.shell.args.trim()
       ? splitArgs(config.shell.args)
