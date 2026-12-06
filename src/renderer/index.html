@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+  <title>NeoTerm</title>
+  <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="../../node_modules/@fontsource-variable/instrument-sans/wdth.css">
+  <link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+  <div id="app">
+    <header id="titlebar">
+      <div id="tabstrip" role="tablist" aria-label="Tabs"></div>
+      <button id="btn-new-tab" class="icon-btn" title="New tab" aria-label="New tab"></button>
+      <div class="titlebar-fill"></div>
+      <button id="btn-palette" class="icon-btn" title="Search commands and themes" aria-label="Search commands and themes"></button>
+      <button id="btn-settings" class="icon-btn" title="Settings" aria-label="Settings"></button>
+    </header>
+    <div id="main">
+      <main id="workspace"></main>
+      <aside id="settings" aria-label="Settings" hidden></aside>
+    </div>
+    <footer id="statusbar"></footer>
+  </div>
+  <div id="palette" hidden></div>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

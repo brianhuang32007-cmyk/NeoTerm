@@ -1,0 +1,1598 @@
+/*
+  NeoTerm chrome. Nothing here names a color directly: --bg, --fg, --accent
+  and --ansi-N come from the active terminal theme (see theme.js), and every
+  other shade is mixed from those, so each theme restyles the whole window.
+*/
+
+:root {
+  --bg: #151d28;
+  --bg-a: #151d28;
+  --strip: #0f141c;
+  --strip-a: #0f141c;
+  --fg: #e3dfd5;
+  --accent: #f3ae3d;
+  --on-accent: #101418;
+  --cursor: #f3ae3d;
+  --selection: #31465f;
+  --ansi-1: #e8695c;
+  --ansi-2: #8fc77c;
+  --ansi-3: #f3ae3d;
+  --pad: 14px;
+  --dim: 0.25;
+
+  --raise: color-mix(in oklab, var(--bg), var(--fg) 6%);
+  --raise-2: color-mix(in oklab, var(--bg), var(--fg) 12%);
+  --line: color-mix(in oklab, var(--fg) 12%, transparent);
+  --line-strong: color-mix(in oklab, var(--fg) 24%, transparent);
+  --muted: color-mix(in oklab, var(--fg) 66%, var(--bg));
+  --faint: color-mix(in oklab, var(--fg) 44%, var(--bg));
+  --hover: color-mix(in oklab, var(--fg) 8%, transparent);
+  --press: color-mix(in oklab, var(--fg) 14%, transparent);
+  --ok: var(--ansi-2);
+  --danger: var(--ansi-1);
+  --warn: var(--ansi-3);
+  --shadow: 0 18px 50px -14px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.22);
+
+  --ui: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --bar-height: 42px;
+}
+
+html[data-dark='false'] {
+  --shadow: 0 18px 44px -16px rgb(20 30 50 / 0.3), 0 2px 6px rgb(20 30 50 / 0.1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font: 450 13px/1.4 var(--ui);
+  font-stretch: 96%;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: var(--bar-height) minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+html:not([data-ready]) #app {
+  visibility: hidden;
+}
+
+/* ---- title bar and tabs -------------------------------------------------- */
+
+#titlebar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+  background: var(--strip-a);
+  -webkit-app-region: drag;
+}
+
+html.mac:not(.fullscreen) #titlebar {
+  padding-left: 84px; /* room for the window buttons */
+}
+
+.titlebar-fill {
+  flex: 1;
+  align-self: stretch;
+  min-width: 24px;
+}
+
+#tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: 100%;
+}
+
+.tab {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 190px;
+  min-width: 46px;
+  height: 28px;
+  padding: 0 6px 0 11px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-stretch: 92%;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.tab.active {
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+html.translucent .tab.active {
+  background: color-mix(in oklab, var(--bg) 70%, transparent);
+}
+
+html.window-blurred .tab.active {
+  color: var(--muted);
+}
+
+.tab.dragging {
+  background: var(--raise-2);
+  box-shadow: var(--shadow);
+  z-index: 2;
+}
+
+.tab-color {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2.5px;
+}
+
+.tab-state {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tab-state[data-state='done'] {
+  background: var(--ok);
+}
+
+.tab-state[data-state='failed'] {
+  background: var(--danger);
+}
+
+.tab-state[data-state='running'] {
+  width: 9px;
+  height: 9px;
+  background: none;
+  border: 1.5px solid var(--accent);
+  border-top-color: transparent;
+}
+
+.tab-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-detail {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.tab-key {
+  display: none;
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.tab:hover .tab-close,
+.tab.active .tab-close {
+  opacity: 1;
+}
+
+.tab-close:hover {
+  background: var(--press);
+  color: var(--fg);
+}
+
+html.show-keys .tab-key {
+  display: block;
+}
+
+html.show-keys .tab-close {
+  display: none;
+}
+
+.tab-rename {
+  flex: 1;
+  min-width: 40px;
+  height: 22px;
+  margin-left: -5px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--press);
+  outline: 2px solid var(--accent);
+  user-select: text;
+}
+
+.icon-btn {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.icon-btn:active {
+  background: var(--press);
+}
+
+.icon-btn.small {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* ---- terminals and split panes ----------------------------------------- */
+
+#main {
+  display: flex;
+  min-height: 0;
+}
+
+#workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-a);
+}
+
+.tabview {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.tabview.active {
+  display: flex;
+}
+
+.split {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.split.col {
+  flex-direction: column;
+}
+
+.slot {
+  display: flex;
+  flex-basis: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.divider {
+  position: relative;
+  flex: 0 0 1px;
+  background: var(--line-strong);
+  z-index: 3;
+}
+
+/* A wider invisible grab area around the 1px line. */
+.divider::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+  cursor: col-resize;
+}
+
+.split.col > .divider::after {
+  inset: -4px 0;
+  cursor: row-resize;
+}
+
+.divider:hover,
+html.resizing-x .divider:active,
+html.resizing-y .divider:active {
+  background: var(--accent);
+}
+
+html.resizing-x,
+html.resizing-x * {
+  cursor: col-resize !important;
+}
+
+html.resizing-y,
+html.resizing-y * {
+  cursor: row-resize !important;
+}
+
+html.resizing-x .pane,
+html.resizing-y .pane {
+  pointer-events: none;
+}
+
+.pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pane-term {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* The scrollbar lane on the right already adds 14px of space. */
+  padding: var(--pad) max(0px, calc(var(--pad) - 14px)) var(--pad) var(--pad);
+  cursor: text;
+}
+
+.pane-term .xterm {
+  height: 100%;
+}
+
+.tabview.multi .pane:not(.focused) .pane-term {
+  opacity: calc(1 - var(--dim));
+}
+
+/* A thin accent line marks the pane you are typing in. */
+.tabview.multi .pane.focused::before,
+.tabview.broadcast.multi .pane::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 2;
+}
+
+.tabview.broadcast.multi .pane .pane-term {
+  opacity: 1;
+}
+
+.pane.bell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fg);
+  opacity: 0;
+  pointer-events: none;
+  animation: bell 200ms ease-out;
+}
+
+@keyframes bell {
+  from { opacity: 0.16; }
+  to { opacity: 0; }
+}
+
+/* Result bar beside each command's prompt line (see session.js setMark). */
+.xterm .cmd-mark {
+  pointer-events: auto;
+}
+
+.xterm .cmd-mark::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: -9px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--faint);
+}
+
+.xterm .cmd-mark[data-state='running']::before {
+  background: var(--accent);
+}
+
+.xterm .cmd-mark[data-state='ok']::before {
+  background: color-mix(in oklab, var(--ok) 75%, transparent);
+}
+
+.xterm .cmd-mark[data-state='fail']::before {
+  background: var(--danger);
+}
+
+.pane-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.pane-overlay > * {
+  pointer-events: auto;
+}
+
+.pane-chip {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 3px 10px;
+  border-radius: 7px;
+  background: var(--raise-2);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.jump-bottom {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--raise-2);
+  box-shadow: var(--shadow);
+}
+
+.jump-bottom:hover {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+
+.link-tip {
+  position: absolute;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--raise-2);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pane-notice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: min(420px, calc(100% - 40px));
+  padding: 18px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--raise);
+  box-shadow: var(--shadow);
+  user-select: text;
+}
+
+.pane-notice p {
+  margin: 0 0 6px;
+}
+
+.pane-notice-title {
+  font-weight: 600;
+}
+
+.pane-notice-detail {
+  color: var(--muted);
+}
+
+.pane-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* ---- find bar ------------------------------------------------------------ */
+
+.findbar {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raise);
+  box-shadow: var(--shadow);
+}
+
+.find-input {
+  width: 190px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  outline: none;
+  user-select: text;
+}
+
+.find-input::placeholder,
+.palette-input::placeholder,
+.text-input::placeholder {
+  color: var(--faint);
+}
+
+.find-count {
+  min-width: 62px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.findbar.no-results .find-count {
+  color: var(--danger);
+}
+
+.find-toggle {
+  height: 24px;
+  min-width: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.find-toggle:hover {
+  background: var(--hover);
+}
+
+.find-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---- status bar ------------------------------------------------------------ */
+
+#statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 26px;
+  padding: 0 8px;
+  background: var(--strip-a);
+  color: var(--muted);
+  font-size: 12px;
+  font-stretch: 94%;
+  white-space: nowrap;
+}
+
+.sb-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sb-right {
+  flex: none;
+}
+
+.sb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-folder {
+  flex: 0 1 auto;
+}
+
+.sb-button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.sb-command {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  line-height: 20px;
+}
+
+.sb-command[data-state='running'] {
+  color: var(--fg);
+}
+
+.sb-command[data-state='fail'] {
+  color: var(--danger);
+}
+
+.sb-flag {
+  color: var(--accent);
+}
+
+/* ---- settings panel -------------------------------------------------------- */
+
+#settings {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 396px;
+  border-left: 1px solid var(--line);
+  background: var(--raise);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 10px 8px 18px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.settings-nav {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-tab {
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  font-stretch: 92%;
+}
+
+.settings-tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.settings-tab[aria-selected='true'] {
+  background: var(--press);
+  color: var(--fg);
+}
+
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 18px 22px;
+}
+
+.settings-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.section-intro p {
+  margin: 10px 0 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.group-title {
+  margin: 20px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings-body > .field:first-child {
+  border-top: 0;
+}
+
+.field.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.field-text {
+  min-width: 0;
+}
+
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+.field-hint {
+  margin-top: 3px;
+  max-width: 46ch;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.field-control {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.field.stacked .field-control {
+  flex: 1;
+}
+
+.field.stacked .field-control > * {
+  flex: 1;
+}
+
+.reset-btn {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--accent);
+}
+
+.reset-btn:hover {
+  background: var(--hover);
+}
+
+#settings .slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider input[type='range'] {
+  width: 132px;
+  height: 20px;
+  margin: 0;
+  background: none;
+  appearance: none;
+}
+
+.slider input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.slider input[type='range']::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  appearance: none;
+}
+
+.slider input[type='range']:active::-webkit-slider-thumb,
+.slider input[type='range']:focus-visible::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.slider-value {
+  min-width: 50px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: var(--line-strong);
+  appearance: none;
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::after {
+  left: 16px;
+  background: var(--on-accent);
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.seg {
+  flex: 1;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-stretch: 92%;
+  white-space: nowrap;
+}
+
+.seg:hover {
+  color: var(--fg);
+}
+
+.seg[aria-pressed='true'] {
+  background: var(--raise-2);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.select,
+.text-input {
+  height: 28px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--bg) 60%, transparent);
+}
+
+.text-input {
+  user-select: text;
+}
+
+.text-input.number {
+  width: 92px;
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--hover);
+  white-space: nowrap;
+}
+
+.btn:hover {
+  background: var(--press);
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.btn.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+.btn.quiet:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.button-row {
+  display: flex;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 2px -6px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+}
+
+.back-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* Theme gallery: each card is a small terminal drawn in that theme. */
+.theme-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.theme-card {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+}
+
+.theme-card:hover {
+  border-color: var(--muted);
+}
+
+.theme-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.theme-preview {
+  padding: 9px 11px 10px;
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre;
+  overflow: hidden;
+}
+
+.tp-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  vertical-align: -2px;
+}
+
+.theme-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 11px 7px;
+  border-top: 1px solid var(--line);
+}
+
+.theme-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-slot {
+  flex: none;
+  color: var(--accent);
+  font-size: 11.5px;
+}
+
+/* Color editor */
+.well-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.color-well {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.color-well:hover {
+  border-color: var(--line-strong);
+}
+
+input[type='color'] {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  appearance: none;
+}
+
+input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type='color']::-webkit-color-swatch {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.ansi-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+}
+
+.ansi-well {
+  display: block;
+  aspect-ratio: 1;
+}
+
+.ansi-well input[type='color'] {
+  width: 100%;
+  height: 100%;
+}
+
+/* Shortcuts */
+.key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.group-title + .key-row {
+  border-top: 0;
+}
+
+.key-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.key-note {
+  flex-basis: 100%;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.key-btn {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  min-width: 54px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--hover);
+}
+
+.key-btn:hover {
+  border-color: var(--line-strong);
+}
+
+.key-btn kbd {
+  font: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+}
+
+.key-btn kbd + kbd {
+  padding-left: 6px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.key-btn.recording {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.key-none {
+  color: var(--faint);
+}
+
+/* ---- command palette ---------------------------------------------------- */
+
+#palette {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 13vh;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.palette-box {
+  width: min(580px, calc(100vw - 48px));
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: var(--raise);
+  box-shadow: var(--shadow);
+}
+
+.palette-input {
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  outline: none;
+  font-size: 15px;
+  user-select: text;
+}
+
+.palette-list {
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.palette-list:empty {
+  display: none;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+
+.palette-item.selected {
+  background: var(--press);
+}
+
+.palette-hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.palette-swatch {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid;
+  border-radius: 50%;
+}
+
+.palette-swatch span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.palette-empty {
+  padding: 18px;
+  color: var(--muted);
+}
+
+/* ---- toasts and misc -------------------------------------------------------- */
+
+#toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 44px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: min(560px, 80vw);
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--raise-2);
+  box-shadow: var(--shadow);
+  line-height: 1.4;
+}
+
+.fatal {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 60px 28px;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.settings-body::-webkit-scrollbar,
+.palette-list::-webkit-scrollbar {
+  width: 10px;
+}
+
+.settings-body::-webkit-scrollbar-thumb,
+.palette-list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: var(--line-strong);
+  background-clip: content-box;
+}
+
+/* Motion only where it explains a change the user just made. */
+@media (prefers-reduced-motion: no-preference) {
+  .tab-state[data-state='running'] {
+    animation: spin 0.9s linear infinite;
+  }
+
+  #settings:not([hidden]) > * {
+    animation: panel-in 150ms ease-out;
+  }
+
+  .palette-box {
+    animation: pop-in 110ms ease-out;
+  }
+
+  .toast {
+    animation: pop-in 140ms ease-out;
+  }
+
+  .switch,
+  .switch::after {
+    transition: background-color 120ms, left 120ms;
+  }
+
+  .tabview.multi .pane-term {
+    transition: opacity 120ms;
+  }
+}
+
+@keyframes spin {
+  to { rotate: 360deg; }
+}
+
+@keyframes panel-in {
+  from { opacity: 0; translate: 10px 0; }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; translate: 0 -4px; }
+}
+
+/* ---- glow window (macOS) ------------------------------------------------------
+  The window is transparent and frameless. The app sits inside it as a rounded
+  panel with a gradient edge and a soft halo, both mixed from the theme's
+  magenta and cyan, over a deep background lit from the lower corners.
+  --glow-margin must match GLOW_MARGIN in main.js (the halo spreads into it).
+*/
+
+html.glow {
+  --glow-margin: 16px;
+  --frame-radius: 24px;
+  --bar-height: 52px;
+  --glow-edge: linear-gradient(118deg,
+    color-mix(in oklab, var(--ansi-13), #ffffff 45%) 0%,
+    var(--ansi-13) 20%,
+    color-mix(in oklab, var(--ansi-12), #ffffff 25%) 48%,
+    var(--ansi-14) 76%,
+    var(--ansi-6) 100%);
+}
+
+html.glow.fullscreen {
+  --glow-margin: 0px;
+  --frame-radius: 0px;
+}
+
+html.glow body {
+  position: relative;
+  padding: var(--glow-margin);
+}
+
+/* The halo: the edge gradient, blurred, behind the panel. */
+html.glow body::before,
+html.glow body::after {
+  content: '';
+  position: fixed;
+  inset: var(--glow-margin);
+  border-radius: var(--frame-radius);
+  background: var(--glow-edge);
+  pointer-events: none;
+}
+
+html.glow body::before {
+  z-index: 0;
+  filter: blur(14px);
+  opacity: 0.9;
+  transition: opacity 0.25s;
+}
+
+/* The crisp edge, drawn over the panel as a 2px ring. */
+html.glow body::after {
+  z-index: 5;
+  padding: 2px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 0.25s;
+}
+
+html.glow.window-blurred body::before {
+  opacity: 0.3;
+}
+
+html.glow.window-blurred body::after {
+  opacity: 0.55;
+}
+
+html.glow.fullscreen body::before,
+html.glow.fullscreen body::after {
+  display: none;
+}
+
+html.glow #app {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--frame-radius);
+  background:
+    radial-gradient(110% 75% at 0% 105%, color-mix(in oklab, var(--ansi-5) 20%, transparent), transparent 62%),
+    radial-gradient(85% 65% at 100% 105%, color-mix(in oklab, var(--ansi-6) 15%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in oklab, var(--bg), var(--ansi-12) 9%), var(--bg) 32%);
+  box-shadow: inset 0 0 36px -6px color-mix(in oklab, var(--ansi-13) 45%, transparent);
+}
+
+html.glow #titlebar {
+  align-items: flex-end;
+  gap: 8px;
+  padding-right: 12px;
+  background: none;
+  box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--fg) 13%, transparent);
+}
+
+html.glow.mac:not(.fullscreen) #titlebar {
+  padding-left: 92px; /* room for the window buttons */
+}
+
+html.glow #titlebar .icon-btn {
+  align-self: center;
+  margin-top: 2px;
+}
+
+html.glow #btn-new-tab {
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  color: color-mix(in oklab, var(--fg) 85%, transparent);
+}
+
+html.glow #tabstrip {
+  align-items: flex-end;
+  gap: 4px;
+  overflow: visible;
+}
+
+html.glow .tab {
+  flex-basis: 230px;
+  height: 40px;
+  gap: 10px;
+  padding: 0 10px 0 18px;
+  border-radius: 13px 13px 0 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: 0.01em;
+}
+
+html.glow .tab:hover {
+  background: color-mix(in oklab, var(--fg) 6%, transparent);
+}
+
+/* The open tab is a pane of frosted glass that grows out of the line below,
+   its foot flaring into it on both sides. */
+html.glow .tab.active {
+  --glass-top: rgb(255 255 255 / 0.15);
+  --glass-foot: rgb(255 255 255 / 0.055);
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-foot));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 1px 0 0 rgb(255 255 255 / 0.14),
+    inset -1px 0 0 rgb(255 255 255 / 0.1);
+  color: var(--fg);
+}
+
+html.glow[data-dark='false'] .tab.active {
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-foot: rgb(255 255 255 / 0.55);
+}
+
+html.glow .tab.active::before,
+html.glow .tab.active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+}
+
+html.glow .tab.active::before {
+  left: -13px;
+  background: radial-gradient(circle at 0 0, transparent 12.5px, var(--glass-foot) 13px);
+}
+
+html.glow .tab.active::after {
+  right: -13px;
+  background: radial-gradient(circle at 100% 0, transparent 12.5px, var(--glass-foot) 13px);
+}
+
+html.glow .tab-glyph {
+  flex: none;
+  font: 600 14px/1 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: -0.06em;
+  color: color-mix(in oklab, var(--fg) 90%, transparent);
+}
+
+html:not(.glow) .tab-glyph {
+  display: none;
+}
+
+html.glow .tab-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: color-mix(in oklab, var(--fg) 85%, transparent);
+}
+
+html.glow #workspace {
+  background: none;
+}
+
+html.glow #statusbar {
+  background: none;
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fg) 10%, transparent);
+  padding: 0 14px;
+}
+
+html.glow #settings {
+  background: color-mix(in oklab, var(--raise) 82%, transparent);
+  backdrop-filter: blur(18px);
+}
+
+/* xterm.css paints the viewport black. In xterm 6 the theme background is
+   painted on .xterm-scrollable-element instead, so the viewport only needs to
+   stay clear (otherwise see-through and glow windows show a black box). */
+.xterm .xterm-viewport {
+  background-color: transparent;
+}

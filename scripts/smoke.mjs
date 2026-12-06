@@ -1,0 +1,314 @@
+// End-to-end check: starts the real app in a hidden window, drives it the way
+// a person would (new tabs, splits, commands, settings) and reports what
+// passed. Uses a throwaway home folder and settings file, so nothing of yours
+// is read or changed and nothing lands in your shell history.
+//
+//   npm test                       run the checks
+//   NEOTERM_SHOTS=/some/dir npm test   also save screenshots there
+//   NEOTERM_TEST_SHOW=1 npm test       watch it happen in a visible window
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron as electron } from 'playwright-core';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'neoterm-test-'));
+const home = path.join(tmp, 'home');
+const configDir = path.join(tmp, 'config');
+const shots = process.env.NEOTERM_SHOTS || null;
+fs.mkdirSync(path.join(home, 'project', '.git'), { recursive: true });
+fs.writeFileSync(path.join(home, 'project', '.git', 'HEAD'), 'ref: refs/heads/feature/tabs\n');
+fs.writeFileSync(path.join(home, '.zshrc'), '');
+fs.mkdirSync(configDir, { recursive: true });
+fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({
+  shell: { program: '/bin/zsh', startIn: home, env: { HOME: home } },
+  appearance: { statusBar: true }, // off by default, but several checks read it
+}));
+if (shots) fs.mkdirSync(shots, { recursive: true });
+
+const results = [];
+const problems = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: Boolean(ok), detail });
+  console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail && !ok ? `\n        ${detail}` : ''}`);
+};
+
+const app = await electron.launch({
+  args: [root],
+  cwd: root,
+  env: { ...process.env, NEOTERM_TEST: '1', NEOTERM_CONFIG_DIR: configDir, NEOTERM_USER_DATA: path.join(tmp, 'userdata') },
+});
+const page = await app.firstWindow();
+page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+page.on('console', (message) => {
+  if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const shot = async (name) => {
+  if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) });
+};
+const run = (id, arg) => page.evaluate(([i, a]) => window.__neo.app.run(i, a), [id, arg]);
+const type = (text) => page.evaluate((t) => window.__neo.app.workspace.activeSession.send(t), text);
+const screen = () => page.evaluate(() => {
+  const term = window.__neo.app.workspace.activeSession.term;
+  const buffer = term.buffer.active;
+  const lines = [];
+  for (let i = 0; i < buffer.length; i++) lines.push(buffer.getLine(i)?.translateToString(true) ?? '');
+  return lines.join('\n').replace(/\n+$/, '');
+});
+const state = () => page.evaluate(() => {
+  const { app } = window.__neo;
+  const ws = app.workspace;
+  const s = ws.activeSession;
+  return {
+    tabs: ws.tabs.length,
+    panes: ws.activeTab ? ws.sessionsIn(ws.activeTab).length : 0,
+    cwd: s?.cwd,
+    integration: s?.hasIntegration,
+    lastExit: s?.lastExit,
+    running: Boolean(s?.running),
+    process: s?.process,
+    cols: s?.term?.cols,
+    rows: s?.term?.rows,
+    webgl: Boolean(s?.webgl),
+    fontSize: s?.term?.options.fontSize,
+    theme: app.theme.id,
+    bg: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
+    marks: s ? [...s.marks.values()].map((m) => m.state) : [],
+    title: document.title,
+    tabTitles: [...document.querySelectorAll('.tab .tab-title')].map((el) => el.textContent),
+    status: document.querySelector('#statusbar')?.innerText.replace(/\s+/g, ' ').trim(),
+  };
+});
+const waitFor = async (what, fn, timeout = 8000) => {
+  const started = Date.now();
+  let last;
+  while (Date.now() - started < timeout) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (error) {
+      last = error;
+    }
+    await sleep(80);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+const waitForScreen = (pattern) => waitFor(`"${pattern}" on screen`, async () => pattern.test(await screen()));
+
+try {
+  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+  check('window loads', true);
+
+  await waitForScreen(/[%$#] ?$/m);
+  let s = await state();
+  check('shell starts and shows a prompt', true);
+  check('terminal has a sensible size', s.cols >= 40 && s.rows >= 10, `${s.cols}x${s.rows}`);
+  check('shell integration reports the folder', s.integration && s.cwd === home, `cwd=${s.cwd} integration=${s.integration}`);
+  // NeoTerm's prompt reads like the stock one (user@host ~ %), but colors
+  // @host in the theme's magenta, so check the color of the @.
+  const atColor = await page.evaluate(() => {
+    const buffer = window.__neo.app.workspace.activeSession.term.buffer.active;
+    for (let y = buffer.length - 1; y >= 0; y--) {
+      const line = buffer.getLine(y);
+      const x = line?.translateToString(true).indexOf('@') ?? -1;
+      if (x >= 0) {
+        const cell = line.getCell(x);
+        return cell.isFgPalette() ? cell.getFgColor() : -1;
+      }
+    }
+    return null;
+  });
+  check('NeoTerm prompt replaces the stock prompt', atColor === 5, `@ color ${atColor}: ${await screen()}`);
+  await shot('01-first-launch');
+
+  await type('echo neo-$((6*7))\r');
+  await waitForScreen(/^neo-42$/m);
+  check('commands run and print output', true);
+  s = await waitFor('exit status', async () => {
+    const now = await state();
+    return now.lastExit ? now : null;
+  });
+  check('successful command is recorded', s.lastExit.code === 0 && s.marks.includes('ok'), JSON.stringify(s.lastExit));
+
+  await type('false\r');
+  s = await waitFor('failed exit status', async () => {
+    const now = await state();
+    return now.lastExit?.code === 1 ? now : null;
+  });
+  check('failed command is recorded with its exit code', s.marks.includes('fail'), JSON.stringify(s.marks));
+  check('status bar shows the failure', /Exit code 1/.test(s.status), s.status);
+
+  await type('cd project\r');
+  s = await waitFor('folder change', async () => {
+    const now = await state();
+    return now.cwd?.endsWith('/project') ? now : null;
+  });
+  check('tab title follows the folder', s.tabTitles[0] === 'project', JSON.stringify(s.tabTitles));
+  s = await waitFor('git branch', async () => {
+    const now = await state();
+    return /feature\/tabs/.test(now.status) ? now : null;
+  });
+  check('status bar shows the git branch', true);
+  check('prompt shows the git branch', /project feature\/tabs %/.test(await screen()), (await screen()).split('\n').slice(-2).join(' | '));
+
+  // Colors, so the screenshot shows the palette.
+  await type('for i in 1 2 3 4 5 6; do printf "\\e[3${i}m color $i \\e[0m"; done; echo; printf "\\e[1mbold\\e[0m \\e[3mitalic\\e[0m \\e[4munderline\\e[0m https://example.com\\n"\r');
+  await waitForScreen(/color 6/);
+  await sleep(300);
+  await shot('02-commands');
+
+  await type('sleep 30\r');
+  s = await waitFor('running command', async () => {
+    const now = await state();
+    return now.running && now.process === 'sleep' ? now : null;
+  }, 6000);
+  check('a running program is detected', s.tabTitles[0] === 'sleep', JSON.stringify(s.tabTitles));
+  await type('\x03');
+  await waitFor('interrupt', async () => !(await state()).running);
+  check('Control-C stops it', true);
+
+  await run('pane.splitRight');
+  await waitFor('second pane', async () => (await state()).panes === 2);
+  await waitForScreen(/% ?$/m);
+  s = await state();
+  check('split right opens a second pane in the same folder', s.cwd?.endsWith('/project'), s.cwd);
+  await run('pane.splitDown');
+  await waitFor('third pane', async () => (await state()).panes === 3);
+  await waitForScreen(/% ?$/m);
+  await type('echo bottom-right\r');
+  await waitForScreen(/^bottom-right$/m);
+  await run('pane.focusLeft');
+  s = await state();
+  check('focus moves between panes', /neo-42/.test(await screen()));
+  await sleep(250);
+  await shot('03-split-panes');
+
+  await run('pane.zoom');
+  check('zoom shows one pane', await page.evaluate(() => document.querySelectorAll('.tabview.active .pane').length === 1));
+  await run('pane.zoom');
+  check('zoom restores all panes', await page.evaluate(() => document.querySelectorAll('.tabview.active .pane').length === 3));
+
+  await run('tab.new');
+  await waitFor('second tab', async () => (await state()).tabs === 2);
+  await waitForScreen(/% ?$/m);
+  check('new tab opens', true);
+  await type('printf "line %s\\n" {1..200}\r');
+  await waitForScreen(/line 200/);
+  await run('term.prevCommand');
+  await sleep(150);
+  check('jumping to the previous command scrolls up', await page.evaluate(() => {
+    const b = window.__neo.app.workspace.activeSession.term.buffer.active;
+    return b.viewportY < b.baseY;
+  }));
+  check('scrolling up shows the jump-to-latest button', await page.evaluate(() => !document.querySelector('.tabview.active .jump-bottom').hidden));
+  await run('term.scrollBottom');
+
+  await run('edit.find');
+  await page.fill('.find-input', 'line 19');
+  await waitFor('find results', async () => /of 11|11 found/.test(await page.textContent('.find-count')));
+  check('find counts matches', true, await page.textContent('.find-count'));
+  await sleep(150);
+  await shot('04-find');
+  await page.keyboard.press('Escape');
+
+  await run('palette.open');
+  await page.fill('.palette-input', 'split');
+  const firstItem = await page.textContent('.palette-item.selected .palette-label');
+  check('command palette filters commands', /Split/.test(firstItem), firstItem);
+  await page.fill('.palette-input', 'theme dracula');
+  await sleep(200);
+  s = await state();
+  check('palette previews a theme while you browse', s.theme === 'dracula' && s.bg === '#282a36', `${s.theme} ${s.bg}`);
+  await shot('05-palette-theme-preview');
+  await page.keyboard.press('Escape');
+  s = await state();
+  check('escape puts the old theme back', s.theme === 'neon', s.theme);
+
+  await run('settings.open');
+  await page.waitForSelector('.theme-card');
+  await sleep(350);
+  await shot('06-settings-appearance');
+  await page.click('.theme-card[data-theme="daybreak"]');
+  s = await waitFor('theme change', async () => {
+    const now = await state();
+    return now.theme === 'daybreak' ? now : null;
+  });
+  check('clicking a theme applies it to the whole window', s.bg === '#f7f8fa', s.bg);
+  await sleep(300);
+  await shot('07-light-theme');
+  await page.click('.theme-card[data-theme="neon"]');
+  await waitFor('theme back', async () => (await state()).theme === 'neon');
+
+  await page.click('.settings-tab:has-text("Text")');
+  await page.waitForSelector('#settings .slider');
+  await run('font.increase');
+  s = await waitFor('font size', async () => {
+    const now = await state();
+    return now.fontSize === 14.5 ? now : null;
+  });
+  check('text size changes live', true);
+  await sleep(300);
+  await shot('08-settings-text');
+  await run('font.reset');
+  await page.click('.settings-tab:has-text("Shortcuts")');
+  await page.waitForSelector('.key-row');
+  await sleep(200);
+  await shot('09-settings-shortcuts');
+  await page.click('.settings-tab:has-text("Shell")');
+  await sleep(200);
+  await shot('10-settings-shell');
+  await page.click('.settings-tab:has-text("Behavior")');
+  await sleep(200);
+  await shot('11-settings-behavior');
+  await run('settings.open');
+  check('settings panel closes', await page.evaluate(() => document.querySelector('#settings').hidden));
+
+  await run('tab.close');
+  await waitFor('one tab', async () => (await state()).tabs === 1);
+  check('closing a tab returns to the previous one', (await state()).panes === 3);
+  await run('pane.close');
+  await waitFor('two panes', async () => (await state()).panes === 2);
+  check('closing a pane gives its space back', true);
+
+  await type('exit\r');
+  await waitFor('pane closes on exit', async () => (await state()).panes === 1);
+  check('a pane closes when its shell exits', true);
+
+  await sleep(500);
+  const saved = JSON.parse(fs.readFileSync(path.join(configDir, 'config.json'), 'utf8'));
+  check('settings file keeps only what changed', saved.shell?.startIn === home && saved.text === undefined
+    && JSON.stringify(saved.appearance) === '{"statusBar":true}',
+    JSON.stringify(saved));
+
+  fs.writeFileSync(path.join(configDir, 'config.json'), JSON.stringify({ ...saved, appearance: { theme: 'nord' } }));
+  s = await waitFor('settings file reload', async () => {
+    const now = await state();
+    return now.theme === 'nord' ? now : null;
+  });
+  check('editing the settings file by hand applies at once', true);
+  await sleep(250);
+  await shot('12-nord-from-file');
+
+  s = await state();
+  console.log(`\n  renderer: ${s.webgl ? 'WebGL' : 'DOM fallback'}, ${s.cols}x${s.rows}`);
+} catch (error) {
+  check('run to completion', false, error.stack || String(error));
+  try {
+    await shot('99-failure');
+    console.log(`\n--- screen at failure ---\n${await screen()}\n--- state ---\n${JSON.stringify(await state(), null, 1)}`);
+  } catch {
+    // The window is gone; nothing more to capture.
+  }
+}
+
+check('no errors in the window console', problems.length === 0, problems.join('\n        '));
+await app.close().catch(() => {});
+fs.rmSync(tmp, { recursive: true, force: true });
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length} of ${results.length} checks passed${shots ? `, screenshots in ${shots}` : ''}`);
+process.exit(failed.length ? 1 : 0);

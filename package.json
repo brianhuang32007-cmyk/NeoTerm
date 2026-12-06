@@ -1,0 +1,84 @@
+{
+  "name": "neoterm",
+  "productName": "NeoTerm",
+  "version": "0.1.0",
+  "description": "A customizable terminal with a better UI.",
+  "type": "module",
+  "main": "src/main/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/brianhuang32007-cmyk/NeoTerm.git"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.mjs",
+    "start": "electron .",
+    "test": "node scripts/smoke.mjs",
+    "icon": "electron scripts/make-icon.mjs",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource/commit-mono": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.2"
+  },
+  "build": {
+    "appId": "dev.neoterm.app",
+    "productName": "NeoTerm",
+    "npmRebuild": false,
+    "files": [
+      "src/**",
+      "assets/**",
+      "node_modules/**",
+      "!node_modules/**/*.map",
+      "!node_modules/@fontsource*/**/*.woff",
+      "!node_modules/node-pty/{src,deps,scripts,third_party,build}/**",
+      "!node_modules/node-pty/prebuilds/win32-*/**"
+    ],
+    "asarUnpack": [
+      "node_modules/node-pty/**",
+      "src/main/shell-integration/**"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "hardenedRuntime": false,
+      "identity": "-",
+      "icon": "assets/icon.png",
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "A program running in NeoTerm wants to control another app.",
+        "NSDesktopFolderUsageDescription": "A program running in NeoTerm wants to access your Desktop folder.",
+        "NSDocumentsFolderUsageDescription": "A program running in NeoTerm wants to access your Documents folder.",
+        "NSDownloadsFolderUsageDescription": "A program running in NeoTerm wants to access your Downloads folder."
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "System",
+      "icon": "assets/icon.png"
+    }
+  }
+}
