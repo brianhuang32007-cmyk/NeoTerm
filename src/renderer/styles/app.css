@@ -1398,7 +1398,10 @@ input[type='color']::-webkit-color-swatch {
 */
 
 html.glow {
-  --glow-margin: 16px;
+  /* The halo below is blur(6px): visible out to about 3 × 6 = 18px. The
+     margin must be wider than that, or the window edge cuts the halo off
+     and it shows as a hazy rectangle over whatever is behind the window. */
+  --glow-margin: 24px;
   --frame-radius: 24px;
   --bar-height: 52px;
   --glow-edge: linear-gradient(118deg,
@@ -1432,8 +1435,8 @@ html.glow body::after {
 
 html.glow body::before {
   z-index: 0;
-  filter: blur(14px);
-  opacity: 0.9;
+  filter: blur(6px);
+  opacity: 0.85;
   transition: opacity 0.25s;
 }
 

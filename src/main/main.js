@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const isMac = process.platform === 'darwin';
 const isTest = Boolean(process.env.NEOTERM_TEST);
 const isDev = !app.isPackaged;
-const GLOW_MARGIN = 16; // px of empty space around a glow window, as --glow-margin
+const GLOW_MARGIN = 24; // px of empty space around a glow window, as --glow-margin
 
 // Automated tests run in a window that never appears or takes focus, so they
 // can't interrupt whoever is using the computer. NEOTERM_TEST_SHOW=1 shows it.
