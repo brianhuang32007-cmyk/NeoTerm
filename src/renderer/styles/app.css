@@ -1633,3 +1633,16 @@ html.fullscreen #resize-handles {
 .rz-sw { bottom: 0; left: 0; cursor: nesw-resize; }
 .rz-nw { top: 0; left: 0; cursor: nwse-resize; }
 .rz-se { bottom: 0; right: 0; cursor: nwse-resize; }
+
+/* Full-window overlays stop at the glowing frame. The window itself reaches
+   --glow-margin past the frame, so an overlay with inset: 0 (like the
+   palette's dimmed backdrop) would darken a box of desktop around it. */
+html.glow #palette,
+html.glow .fatal {
+  inset: var(--glow-margin);
+  border-radius: var(--frame-radius);
+}
+
+html.glow #toasts {
+  bottom: calc(44px + var(--glow-margin));
+}

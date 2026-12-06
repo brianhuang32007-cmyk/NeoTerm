@@ -257,6 +257,12 @@ try {
   await page.keyboard.press('Escape');
 
   await run('palette.open');
+  check('the palette backdrop stays inside the window frame', await page.evaluate(() => {
+    // In glow mode the window reaches past the frame; nothing may paint there.
+    const app = document.querySelector('#app').getBoundingClientRect();
+    const p = document.querySelector('#palette').getBoundingClientRect();
+    return p.left >= app.left && p.top >= app.top && p.right <= app.right && p.bottom <= app.bottom;
+  }));
   await page.fill('.palette-input', 'split');
   const firstItem = await page.textContent('.palette-item.selected .palette-label');
   check('command palette filters commands', /Split/.test(firstItem), firstItem);
