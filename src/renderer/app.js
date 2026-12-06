@@ -326,12 +326,38 @@ function wireChrome() {
   window.addEventListener('blur', hideHints);
 }
 
+// A glow window's real edge is an invisible margin away from the glowing
+// frame, so these handles on the frame let you resize it where it looks
+// like its edge is. While one is held, the main process moves the window's
+// edge to follow the pointer.
+function addResizeHandles() {
+  const box = h('div', { id: 'resize-handles', 'aria-hidden': 'true' });
+  for (const edge of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+    const handle = h('div', { class: `rz rz-${edge}` });
+    const end = () => neo.window.resizeEnd();
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      neo.window.resizeStart(edge);
+    });
+    handle.addEventListener('pointermove', (event) => {
+      if (handle.hasPointerCapture(event.pointerId)) neo.window.resizeMove();
+    });
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('lostpointercapture', end);
+    box.append(handle);
+  }
+  document.body.append(box);
+}
+
 async function start() {
   const [info, config] = await Promise.all([neo.info(), neo.config.get()]);
   app.info = info;
   app.config = config;
   root.classList.toggle('mac', info.isMac);
   root.classList.toggle('glow', Boolean(info.glow));
+  if (info.glow) addResizeHandles();
   root.classList.toggle('fullscreen', info.fullscreen);
 
   app.workspace = new Workspace(app, $('#workspace'));

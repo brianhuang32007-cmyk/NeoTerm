@@ -390,6 +390,10 @@ html.resizing-y .pane {
 }
 
 .pane-term {
+  /* content-box, unlike everything else: xterm's fit addon reads this box's
+     computed height and width as the room for text, so they must not include
+     the padding (or the last row hangs off the bottom of the pane). */
+  box-sizing: content-box;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1599,3 +1603,33 @@ html.glow #settings {
 .xterm .xterm-viewport {
   background-color: transparent;
 }
+
+/* Resize handles on a glow window's frame (see addResizeHandles in app.js).
+   Each reaches from the real window edge, across the empty margin, to a few
+   pixels inside the glowing frame. */
+#resize-handles {
+  --reach: calc(var(--glow-margin) + 5px);
+  --corner: calc(var(--glow-margin) + 16px);
+}
+
+html.fullscreen #resize-handles {
+  display: none;
+}
+
+.rz {
+  position: fixed;
+  z-index: 50;
+  -webkit-app-region: no-drag;
+}
+
+.rz-n, .rz-s { left: var(--corner); right: var(--corner); height: var(--reach); cursor: ns-resize; }
+.rz-e, .rz-w { top: var(--corner); bottom: var(--corner); width: var(--reach); cursor: ew-resize; }
+.rz-n { top: 0; }
+.rz-s { bottom: 0; }
+.rz-e { right: 0; }
+.rz-w { left: 0; }
+.rz-ne, .rz-nw, .rz-se, .rz-sw { width: var(--corner); height: var(--corner); }
+.rz-ne { top: 0; right: 0; cursor: nesw-resize; }
+.rz-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.rz-nw { top: 0; left: 0; cursor: nwse-resize; }
+.rz-se { bottom: 0; right: 0; cursor: nwse-resize; }

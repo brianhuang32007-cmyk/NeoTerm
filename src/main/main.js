@@ -137,7 +137,6 @@ function createWindow({ cwd } = {}) {
     trafficLightPosition: glow ? { x: GLOW_MARGIN + 20, y: GLOW_MARGIN + 18 } : { x: 15, y: 14 },
     transparent: glow,
     hasShadow: !glow,
-    roundedCorners: !glow,
     backgroundColor: glow || translucent ? '#00000000' : theme.background,
     vibrancy: translucent && !glow ? 'under-window' : undefined,
     visualEffectState: 'active',
@@ -224,6 +223,28 @@ function openExternal(url) {
   } catch {
     // Not a URL we open.
   }
+}
+
+/** Moves the held edge of a glow window to where the cursor is now. */
+function followResize(win) {
+  const r = win?.neoResize;
+  if (!r || win.isDestroyed()) return;
+  const p = screen.getCursorScreenPoint();
+  const { edge, bounds: b, min: [minW, minH] } = r;
+  const dx = p.x - r.start.x;
+  const dy = p.y - r.start.y;
+  let { x, y, width, height } = b;
+  if (edge.includes('e')) width = Math.max(minW, b.width + dx);
+  if (edge.includes('s')) height = Math.max(minH, b.height + dy);
+  if (edge.includes('w')) {
+    width = Math.max(minW, b.width - dx);
+    x = b.x + b.width - width;
+  }
+  if (edge.includes('n')) {
+    height = Math.max(minH, b.height - dy);
+    y = b.y + b.height - height;
+  }
+  win.setBounds({ x, y, width, height });
 }
 
 function windowFor(event) {
@@ -342,6 +363,25 @@ function registerIpc() {
   });
   // While a shortcut is being recorded, key presses must reach the page
   // instead of triggering the menu.
+  // Resizing a glow window from its visible edge. The real window edge, where
+  // macOS lets you resize, is GLOW_MARGIN outside the glowing frame, so the
+  // page puts handles on the frame. While one is held, each pointer move from
+  // the page moves the window's edge to follow the cursor's position on
+  // screen (read here, so the window moving under the pointer can't skew it).
+  ipcMain.on('window:resize-start', (event, edge) => {
+    const win = windowFor(event);
+    if (!win || !win.neoGlow || win.isFullScreen() || !/^(n|s|e|w|ne|nw|se|sw)$/.test(String(edge))) return;
+    win.neoResize = { edge, start: screen.getCursorScreenPoint(), bounds: win.getBounds(), min: win.getMinimumSize() };
+  });
+  ipcMain.on('window:resize-move', (event) => followResize(windowFor(event)));
+  ipcMain.on('window:resize-end', (event) => {
+    // Chromium merges quick pointer moves, so the last one before the button
+    // comes up can be dropped: catch up to the cursor once more on release.
+    const win = windowFor(event);
+    followResize(win);
+    if (win) win.neoResize = null;
+  });
+
   ipcMain.on('window:menu-shortcuts', (event, enabled) => event.sender.setIgnoreMenuShortcuts(!enabled));
 
   ipcMain.handle('dialog:confirm', async (event, options) => {

@@ -38,6 +38,9 @@ contextBridge.exposeInMainWorld('neo', {
     create: (options) => ipcRenderer.send('window:new', options),
     close: (options) => ipcRenderer.send('window:close', options),
     setMenuShortcuts: (enabled) => ipcRenderer.send('window:menu-shortcuts', Boolean(enabled)),
+    resizeStart: (edge) => ipcRenderer.send('window:resize-start', String(edge)),
+    resizeMove: () => ipcRenderer.send('window:resize-move'),
+    resizeEnd: () => ipcRenderer.send('window:resize-end'),
     onState: (callback) => on('window:state', callback),
   },
 

@@ -127,6 +127,45 @@ try {
   check('NeoTerm prompt replaces the stock prompt', atColor === 5, `@ color ${atColor}: ${await screen()}`);
   await shot('01-first-launch');
 
+  // Every row must fit inside the pane, or the bottom line is cut off.
+  const fits = await page.evaluate(() => {
+    const pane = document.querySelector('.pane.focused .xterm').getBoundingClientRect();
+    const rows = document.querySelector('.pane.focused .xterm-screen').getBoundingClientRect();
+    return { ok: rows.bottom <= pane.bottom + 0.5, rows: rows.bottom, pane: pane.bottom };
+  });
+  check('the last row fits inside the window', fits.ok, JSON.stringify(fits));
+
+  // A glow window resizes from handles on its glowing edge. Simulated mouse
+  // events don't move the real cursor, which is what the main process reads,
+  // so a stand-in cursor is moved along with them.
+  if (await page.evaluate(() => document.documentElement.classList.contains('glow'))) {
+    const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+    await app.evaluate(({ screen }) => {
+      globalThis.neoTestCursor = { x: 0, y: 0 };
+      screen.getCursorScreenPoint = () => ({ ...globalThis.neoTestCursor });
+    });
+    const setCursor = (x, y) => app.evaluate((_e, p) => { globalThis.neoTestCursor = p; }, { x, y });
+    const before = await bounds();
+    const box = await page.locator('.rz-se').boundingBox();
+    const [cx, cy] = [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
+    await setCursor(before.x + cx, before.y + cy);
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await setCursor(before.x + cx + 60, before.y + cy + 40);
+    await page.mouse.move(cx + 1, cy + 1);
+    await page.mouse.up();
+    await sleep(150);
+    const after = await bounds();
+    check('dragging the glowing corner resizes the window',
+      after.width === before.width + 60 && after.height === before.height + 40 && after.x === before.x,
+      `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    check('the window has its close, minimize and zoom buttons',
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows()[0];
+        return w.isResizable() && w.isClosable() && w.isMinimizable() && w.isFullScreenable();
+      }));
+  }
+
   await type('echo neo-$((6*7))\r');
   await waitForScreen(/^neo-42$/m);
   check('commands run and print output', true);
