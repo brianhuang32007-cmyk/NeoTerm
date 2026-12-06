@@ -1416,9 +1416,11 @@ html.glow {
     var(--ansi-6) 100%);
 }
 
+/* Full screen keeps the frame and its glow, on a dark backdrop of its own
+   so the margin around the frame never shows whatever macOS puts behind a
+   see-through full-screen window. */
 html.glow.fullscreen {
-  --glow-margin: 0px;
-  --frame-radius: 0px;
+  background: color-mix(in oklab, var(--bg), #000000 60%);
 }
 
 html.glow body {
@@ -1462,11 +1464,6 @@ html.glow.window-blurred body::after {
   opacity: 0.55;
 }
 
-html.glow.fullscreen body::before,
-html.glow.fullscreen body::after {
-  display: none;
-}
-
 html.glow #app {
   position: relative;
   z-index: 1;
@@ -1490,6 +1487,12 @@ html.glow #titlebar {
 
 html.glow.mac:not(.fullscreen) #titlebar {
   padding-left: 92px; /* room for the window buttons */
+}
+
+/* In full screen macOS hides the window buttons; keep the first tab clear of
+   the frame's rounded corner. */
+html.glow.fullscreen #titlebar {
+  padding-left: 20px;
 }
 
 html.glow #titlebar .icon-btn {
