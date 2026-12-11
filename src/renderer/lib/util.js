@@ -30,6 +30,10 @@ function append(el, children) {
 const ICONS = {
   plus: '<path d="M8 3v10M3 8h10"/>',
   x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  arrowUp: '<path d="M8 13V3.5M4 7.5l4-4 4 4"/>',
+  stop: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.5" fill="currentColor" stroke="none"/>',
+  sparkle: '<path d="M8 1.5l1.4 4.1 4.1 1.4-4.1 1.4L8 12.5 6.6 8.4 2.5 7l4.1-1.4z"/><path d="M12.5 11.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/>',
+  file: '<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>',
   codeWindow: '<rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M1.5 5.75h13M4.75 8.2l1.7 1.45-1.7 1.45M8.2 11.1h3"/>',
   sliders: '<path d="M2.5 5h5.5M12 5h1.5M2.5 11h1.5M8 11h5.5"/><circle cx="10" cy="5" r="1.75"/><circle cx="6" cy="11" r="1.75"/>',
   search: '<circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/>',

@@ -40,7 +40,10 @@ const check = (name, ok, detail = '') => {
 const app = await electron.launch({
   args: [root],
   cwd: root,
-  env: { ...process.env, SHELL: '/bin/zsh', NEOTERM_TEST: '1', NEOTERM_CONFIG_DIR: configDir, NEOTERM_USER_DATA: path.join(tmp, 'userdata') },
+  env: {
+    ...process.env, SHELL: '/bin/zsh', NEOTERM_TEST: '1',
+    NEOTERM_CLAUDE_BIN: path.join(root, 'scripts/fixtures/fake-claude.mjs'),
+    NEOTERM_FAKE_CLAUDE_LOG: path.join(tmp, 'claude-calls.jsonl'), NEOTERM_CONFIG_DIR: configDir, NEOTERM_USER_DATA: path.join(tmp, 'userdata') },
 });
 const page = await app.firstWindow();
 page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
@@ -288,6 +291,43 @@ try {
     check('clearing the repo puts git push back', true);
     await page.evaluate(() => window.__neo.app.run('tab.select2'));
     await sleep(200);
+  }
+
+  // Ask: the search button opens a chat about the tab's folder, answered by
+  // the Claude Code CLI (a stand-in here) with read-only tools.
+  {
+    await page.click('#btn-palette');
+    await page.waitForSelector('.ask-panel');
+    check('the search button opens Ask', await page.evaluate(() => document.activeElement?.classList.contains('ask-input')));
+    await page.fill('.ask-input', 'Where is add defined?');
+    await page.keyboard.press('Enter');
+    const answered = async () => page.evaluate(() => !document.querySelector('.ask-send.busy')
+      && !document.querySelector('.ask-thinking'));
+    await waitFor('the answer', answered);
+    const shown = await page.evaluate(() => ({
+      question: document.querySelector('.ask-bubble')?.textContent,
+      tool: document.querySelector('.ask-tools li')?.textContent,
+      code: document.querySelector('.ask-answer pre code')?.textContent,
+    }));
+    check('Ask streams an answer with what it searched', shown.question === 'Where is add defined?'
+      && /Searched for add in src/.test(shown.tool) && shown.code.includes('function add'), JSON.stringify(shown));
+    await page.fill('.ask-input', 'And again?');
+    await page.keyboard.press('Enter');
+    await waitFor('follow-up', async () => (await answered()) && page.evaluate(() => /Still/.test(document.querySelectorAll('.ask-answer')[1]?.textContent || '')));
+    const calls = fs.readFileSync(path.join(tmp, 'claude-calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const [first, second] = calls;
+    const tools = first.args[first.args.indexOf('--tools') + 1];
+    check('Ask runs Claude Code read-only, without connectors, in the tab\'s folder', tools === 'Read,Grep,Glob'
+      && first.args.includes('--strict-mcp-config') && !first.args.includes('--resume')
+      && fs.realpathSync(first.cwd) === fs.realpathSync((await state()).cwd), JSON.stringify({ tools, cwd: first.cwd }));
+    check('a follow-up continues the same conversation', second.args[second.args.indexOf('--resume') + 1] === '11111111-2222-3333-4444-555555555555');
+    await page.fill('.ask-input', 'please fail');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.ask-error', { timeout: 10000 });
+    check('Ask shows Claude Code\'s errors', /Not logged in/.test(await page.textContent('.ask-error')));
+    await page.keyboard.press('Escape');
+    await waitFor('Ask closes', async () => page.evaluate(() => !document.querySelector('.ask-panel')));
+    check('escape closes Ask', true);
   }
 
   // Dragging a tab: it follows the cursor, and passing the other tab swaps them.

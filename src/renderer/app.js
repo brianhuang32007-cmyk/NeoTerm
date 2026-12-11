@@ -10,6 +10,7 @@ import { Settings } from './settings.js';
 import { StatusBar } from './statusbar.js';
 import { TabStrip } from './tabstrip.js';
 import { TabSettings } from './tabsettings.js';
+import { Ask } from './ask.js';
 import { applyChrome } from './theme.js';
 import { Workspace } from './workspace.js';
 
@@ -268,6 +269,7 @@ const app = {
       }
       case 'term.scrollTop': return session?.term?.scrollToTop();
       case 'term.scrollBottom': return session?.term?.scrollToBottom();
+      case 'ask.open': return ask.toggle();
       case 'palette.open': return palette.isOpen ? palette.close() : palette.open('commands');
       case 'theme.pick': return palette.open('themes');
       case 'settings.open': return arg ? settings.open(arg) : settings.togglePanel();
@@ -292,6 +294,7 @@ let palette;
 let settings;
 let findBar;
 let tabSettings;
+let ask;
 
 const refreshUi = frameThrottle(() => {
   tabStrip.render();
@@ -305,7 +308,7 @@ function wireChrome() {
   $('#btn-palette').append(icon('search', 15));
   $('#btn-settings').append(icon('sliders', 15));
   $('#btn-new-tab').addEventListener('click', () => app.run('tab.new'));
-  $('#btn-palette').addEventListener('click', () => app.run('palette.open'));
+  $('#btn-palette').addEventListener('click', () => app.run('ask.open'));
   $('#btn-settings').addEventListener('click', () => app.run('settings.open'));
   // Toolbar buttons shouldn't take keyboard focus away from the terminal.
   for (const button of document.querySelectorAll('#titlebar .icon-btn')) {
@@ -375,6 +378,7 @@ async function start() {
   settings = new Settings(app, $('#settings'));
   findBar = new FindBar(app);
   tabSettings = new TabSettings(app);
+  ask = new Ask(app);
   app.workspace.onChange = refreshUi;
   wireChrome();
   app.applyConfig(config);
@@ -412,7 +416,7 @@ async function start() {
     }
   });
 
-  if (info.isTest) window.__neo = { app, ptySessions, get ui() { return { tabStrip, statusBar, palette, settings, findBar }; } };
+  if (info.isTest) window.__neo = { app, ptySessions, get ui() { return { tabStrip, statusBar, palette, settings, findBar, ask }; } };
 
   await app.workspace.newTab({ cwd: info.initialCwd });
   root.dataset.ready = 'true';

@@ -22,6 +22,8 @@
 - **16 themes.** Neon is the default. The others are Lantern, Daybreak, Moss, Rosewood, Graphite, Phosphor, Tokyo Night, Catppuccin Mocha, Dracula, Nord, Gruvbox Dark, One Dark, Solarized Dark and Light, and GitHub Light. Point at a theme to try it on, or build your own from any of them. The glow and tabs pick up the theme's colors.
 - **Tabs and split panes.** You can drag tabs to reorder them, rename them and give them colors. You can split panes right or down, zoom into one pane, and type into every pane at once.
 - **It knows what your shell is doing.** Each command gets a green or red mark for its result, and you can jump between commands. Tabs are titled after the folder or the running program, and NeoTerm notifies you when a long command finishes.
+- **Ask Claude about your files.** The search button, or <kbd>⌘⇧A</kbd>, opens a chat about the folder you're in, answered by your [Claude Code](https://claude.com/claude-code) CLI. It can read and search the folder but not run commands or change anything, and follow-up questions keep the conversation going.
+- **Tab settings.** The icon on each tab opens its settings: a name, notes on what the tab is for, and a GitHub repo that a plain `git push` in that tab goes to.
 - **Command palette and search.** <kbd>⌘⇧P</kbd> finds any action or theme, and <kbd>⌘F</kbd> searches the scrollback.
 - **Good type.** Commit Mono, JetBrains Mono and IBM Plex Mono are bundled, and any font you've installed works too. Text renders on the GPU.
 
@@ -54,6 +56,7 @@ npm start
 | Move between panes | <kbd>⌘⌥</kbd> + arrow keys |
 | Close pane / tab | <kbd>⌘W</kbd> / <kbd>⌘⌥W</kbd> |
 | Go to tab 1–9 | <kbd>⌘1</kbd> … <kbd>⌘9</kbd> (hold <kbd>⌘</kbd> to see the numbers) |
+| Ask Claude about this folder | <kbd>⌘⇧A</kbd> |
 | Command palette | <kbd>⌘⇧P</kbd> |
 | Change theme | <kbd>⌘⇧T</kbd> |
 | Find | <kbd>⌘F</kbd> |

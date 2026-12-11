@@ -75,6 +75,7 @@ export const ACTIONS = [
   { id: 'term.scrollTop', label: 'Scroll to Top', key: 'CmdOrCtrl+Home', menu: 'edit' },
   { id: 'term.scrollBottom', label: 'Scroll to Bottom', key: 'CmdOrCtrl+End', menu: 'edit' },
 
+  { id: 'ask.open', label: 'Ask Claude About This Folder…', key: 'CmdOrCtrl+Shift+A', menu: 'view' },
   { id: 'palette.open', label: 'Command Palette…', key: 'CmdOrCtrl+Shift+P', menu: 'view' },
   { id: 'theme.pick', label: 'Change Theme…', key: 'CmdOrCtrl+Shift+T', menu: 'view' },
   { id: 'settings.open', label: 'Settings…', key: 'CmdOrCtrl+,', menu: 'app' },

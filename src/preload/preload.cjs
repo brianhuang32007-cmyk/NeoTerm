@@ -21,6 +21,11 @@ contextBridge.exposeInMainWorld('neo', {
     onError: (callback) => on('config:error', callback),
   },
 
+  ask: {
+    start: (options) => ipcRenderer.send('ask:start', options),
+    stop: (id) => ipcRenderer.send('ask:stop', id),
+    onEvent: (callback) => on('ask:event', callback),
+  },
   pty: {
     create: (options) => ipcRenderer.invoke('pty:create', options),
     write: (id, data) => ipcRenderer.send('pty:write', id, data),

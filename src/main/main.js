@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ConfigStore } from './config.js';
 import { buildAppMenu } from './menu.js';
 import { PtyManager, defaultShell, normalizeRepo } from './pty.js';
+import { AskManager } from './ask.js';
 import { resolveTheme } from '../shared/themes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,7 @@ const ptys = new PtyManager({
   locale: 'en-US',
   isPackaged: app.isPackaged,
 });
+const asks = new AskManager();
 const windowInfo = new Map(); // webContents.id → { cwd }
 let stateFile = null;
 let savedBounds = null;
@@ -202,6 +204,7 @@ function createWindow({ cwd } = {}) {
   win.on('closed', () => {
     clearTimeout(boundsTimer);
     ptys.killForWebContents(contents);
+    asks.stopForWebContents(contents);
     windowInfo.delete(contents.id);
   });
 
@@ -342,6 +345,17 @@ function registerIpc() {
   ipcMain.on('pty:kill', (_event, id) => ptys.kill(id));
   ipcMain.handle('pty:cwd', (_event, id) => ptys.cwd(id));
   ipcMain.handle('pty:process', (_event, id) => ptys.foregroundProcess(id));
+  // Ask: a question about a folder, answered by the Claude Code CLI.
+  ipcMain.on('ask:start', (event, options) => {
+    const o = options || {};
+    if (typeof o.id !== 'string' || typeof o.prompt !== 'string' || !o.prompt.trim()) return;
+    asks.start(event.sender, {
+      id: o.id.slice(0, 64), prompt: o.prompt.slice(0, 20000),
+      cwd: typeof o.cwd === 'string' ? o.cwd : null, sessionId: typeof o.sessionId === 'string' ? o.sessionId : null,
+    });
+  });
+  ipcMain.on('ask:stop', (_event, id) => asks.stop(String(id)));
+
   // Tab settings: check a repo link, then point each of the tab's shells at it.
   ipcMain.handle('tab:set-repo', (_event, ids, repo) => {
     const result = normalizeRepo(repo);
