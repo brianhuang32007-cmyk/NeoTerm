@@ -1,6 +1,6 @@
 // Draws the app icon (assets/icon.png, 1024 × 1024) with Chromium, so it
-// needs no image tools: a dark rounded square with the same neon edge as the
-// window and a ">_" prompt.
+// needs no image tools: a dark rounded square with a purple glow and edge,
+// and a ">_" prompt.
 //
 //   npm run icon
 
@@ -19,20 +19,21 @@ html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; 
 /* macOS icon grid: an 824px rounded square centered on the canvas. */
 .halo, .tile { position: absolute; left: 100px; top: 100px; width: 824px; height: 824px; border-radius: 186px; }
 .halo {
-  background: linear-gradient(118deg, #e4dcff, #b3acff 22%, #b9c8ff 48%, #7ee6f7 76%, #38d6f0);
-  filter: blur(26px); opacity: 0.7;
+  /* A purple glow all round the tile. */
+  background: radial-gradient(closest-side, #a78bfa, #8f86ff 70%, #6d5df0);
+  filter: blur(34px); opacity: 0.95;
 }
 .tile {
   box-sizing: border-box; overflow: hidden;
   background:
     radial-gradient(110% 75% at 0% 105%, rgba(143, 134, 255, 0.34), transparent 62%),
-    radial-gradient(85% 65% at 100% 105%, rgba(56, 214, 240, 0.26), transparent 60%),
+    radial-gradient(85% 65% at 100% 105%, rgba(167, 139, 250, 0.24), transparent 60%),
     linear-gradient(180deg, #161c38, #0b1020 45%);
-  box-shadow: inset 0 0 70px -10px rgba(179, 172, 255, 0.55);
+  box-shadow: inset 0 0 90px -10px rgba(167, 139, 250, 0.75);
 }
 .tile::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 9px;
-  background: linear-gradient(118deg, #e4dcff, #b3acff 22%, #b9c8ff 48%, #7ee6f7 76%, #38d6f0);
+  background: linear-gradient(118deg, #efe9ff, #c4b5fd 30%, #a78bfa 60%, #8f86ff 85%, #b3acff);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
 }
@@ -40,7 +41,7 @@ html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; 
   position: absolute; left: 0; right: 0; top: 0; bottom: 0;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 700 330px/1 Mono, monospace; letter-spacing: -0.06em; color: #eef1ff;
-  text-shadow: 0 0 40px rgba(179, 172, 255, 0.65);
+  text-shadow: 0 0 28px rgba(167, 139, 250, 0.95), 0 0 70px rgba(143, 134, 255, 0.7);
   padding-bottom: 20px;
 }
 </style></head><body>
