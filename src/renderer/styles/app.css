@@ -89,6 +89,9 @@ button {
 
 #app {
   display: grid;
+  /* minmax(0, 1fr): never wider than the window, however many tabs there
+     are (the tab row scrolls instead). */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--bar-height) minmax(0, 1fr) auto;
   height: 100vh;
 }
@@ -133,7 +136,7 @@ html.mac:not(.fullscreen) #titlebar {
   align-items: center;
   gap: 7px;
   flex: 0 1 190px;
-  min-width: 46px;
+  min-width: 112px; /* past this the row scrolls instead of squeezing tabs */
   height: 28px;
   padding: 0 6px 0 11px;
   border-radius: 8px;
@@ -1510,11 +1513,14 @@ html.glow #btn-new-tab {
 html.glow #tabstrip {
   align-items: flex-end;
   gap: 4px;
-  overflow: visible;
+  /* Room for the open tab's flared foot at either end of the row. */
+  padding-inline: 14px;
+  margin-inline: -14px;
 }
 
 html.glow .tab {
   flex-basis: 230px;
+  min-width: 156px; /* the >_ glyph and close button take more room here */
   height: 40px;
   gap: 10px;
   padding: 0 10px 0 18px;
@@ -1648,4 +1654,43 @@ html.glow .fatal {
 
 html.glow #toasts {
   bottom: calc(44px + var(--glow-margin));
+}
+
+/* ---- tab row: scrolling and dragging -------------------------------------- */
+
+/* More tabs than fit scroll sideways, with no scrollbar; the ends fade to
+   show there are more (classes set in tabstrip.js). */
+#tabstrip {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  --fade: 28px;
+}
+
+#tabstrip::-webkit-scrollbar {
+  display: none;
+}
+
+#tabstrip.more-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+
+#tabstrip.more-right {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+}
+
+#tabstrip.more-left.more-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+}
+
+/* The dragged tab follows the cursor (translate set in tabstrip.js), above
+   the others, and glides into its slot when let go. */
+.tab.dragging {
+  z-index: 3;
+  cursor: grabbing;
+}
+
+.tab.settling {
+  transition: translate 0.15s ease-out;
 }

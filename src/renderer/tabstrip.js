@@ -19,6 +19,38 @@ export class TabStrip {
     this.el = el;
     this.items = new Map(); // tab.id → { el, parts }
     this.renaming = null;
+    this.shownActive = null;
+
+    // More tabs than fit: the row scrolls sideways. A mouse wheel scrolls it
+    // too (trackpads already scroll sideways), and faded ends show there is more.
+    el.addEventListener('wheel', (event) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    }, { passive: false });
+    el.addEventListener('scroll', () => this.updateEdges(), { passive: true });
+    new ResizeObserver(() => {
+      this.updateEdges();
+      this.revealActive();
+    }).observe(el);
+  }
+
+  /** Fade whichever ends of the row have tabs scrolled out of sight. */
+  updateEdges() {
+    const { scrollLeft, scrollWidth, clientWidth } = this.el;
+    this.el.classList.toggle('more-left', scrollLeft > 1);
+    this.el.classList.toggle('more-right', scrollLeft + clientWidth < scrollWidth - 1);
+  }
+
+  /** Scroll the open tab into view if it's partly hidden. */
+  revealActive() {
+    const item = this.workspace.activeTab && this.items.get(this.workspace.activeTab.id);
+    if (!item || this.el.classList.contains('reordering')) return;
+    const row = this.el.getBoundingClientRect();
+    const tab = item.el.getBoundingClientRect();
+    const pad = 28; // room for the open tab's flared foot and the faded end
+    if (tab.left < row.left + pad) this.el.scrollLeft -= row.left + pad - tab.left;
+    else if (tab.right > row.right - pad) this.el.scrollLeft += tab.right - (row.right - pad);
   }
 
   render() {
@@ -39,6 +71,11 @@ export class TabStrip {
         item.el.remove();
         this.items.delete(id);
       }
+    }
+    this.updateEdges();
+    if (activeTab !== this.shownActive) {
+      this.shownActive = activeTab;
+      this.revealActive();
     }
   }
 
@@ -111,36 +148,95 @@ export class TabStrip {
 
   pointerDown(event, tab, el) {
     if (event.button !== 0 || this.renaming === tab.id) return;
+    if (event.target.closest('.tab-close')) return;
     this.workspace.activateTab(tab);
     const startX = event.clientX;
+    // Where in the tab it was grabbed, so the tab stays under the cursor.
+    const grab = startX - el.getBoundingClientRect().left;
     let dragging = false;
+    let lastX = startX;
+    let scrollTimer = null;
 
-    const move = (ev) => {
-      if (!dragging && Math.abs(ev.clientX - startX) < 6) return;
-      if (!dragging) {
-        dragging = true;
-        el.classList.add('dragging');
-        el.setPointerCapture(event.pointerId);
-      }
+    // Lay the tab where the cursor is, measured from where the row would put
+    // it, and clamped to the row.
+    const place = () => {
+      el.style.translate = '';
+      const natural = el.getBoundingClientRect();
+      const row = this.el.getBoundingClientRect();
+      const left = Math.min(Math.max(lastX - grab, row.left), row.right - natural.width);
+      el.style.translate = `${left - natural.left}px 0`;
+    };
+
+    // Swap with a neighbour once the dragged tab's middle passes its middle.
+    const reorder = () => {
       const tabs = this.workspace.tabs;
       const from = tabs.indexOf(tab);
-      // Swap with a neighbour once the pointer passes its midpoint.
-      const before = tabs[from - 1] && this.items.get(tabs[from - 1].id)?.el.getBoundingClientRect();
-      const after = tabs[from + 1] && this.items.get(tabs[from + 1].id)?.el.getBoundingClientRect();
-      if (before && ev.clientX < before.left + before.width / 2) this.workspace.moveTab(tab, from - 1);
-      else if (after && ev.clientX > after.left + after.width / 2) this.workspace.moveTab(tab, from + 1);
+      const box = el.getBoundingClientRect();
+      const middle = box.left + box.width / 2;
+      const rect = (t) => t && this.items.get(t.id)?.el.getBoundingClientRect();
+      const before = rect(tabs[from - 1]);
+      const after = rect(tabs[from + 1]);
+      let to = from;
+      if (before && middle < before.left + before.width / 2) to = from - 1;
+      else if (after && middle > after.left + after.width / 2) to = from + 1;
+      if (to === from) return;
+      this.workspace.moveTab(tab, to);
+      this.render(); // reorder the row now, not next frame, so place() measures the new spot
+      place();
+    };
+
+    // Near either end of a row that scrolls, keep scrolling while held there.
+    const autoScroll = () => {
+      clearInterval(scrollTimer);
+      scrollTimer = null;
+      const row = this.el.getBoundingClientRect();
+      const edge = 36;
+      const dir = lastX < row.left + edge ? -1 : lastX > row.right - edge ? 1 : 0;
+      if (!dir || this.el.scrollWidth <= this.el.clientWidth) return;
+      scrollTimer = setInterval(() => {
+        const before = this.el.scrollLeft;
+        this.el.scrollLeft += dir * 12;
+        if (this.el.scrollLeft === before) return;
+        place();
+        reorder();
+      }, 16);
+    };
+
+    const move = (ev) => {
+      lastX = ev.clientX;
+      if (!dragging) {
+        if (Math.abs(lastX - startX) < 5) return;
+        dragging = true;
+        el.classList.add('dragging');
+        this.el.classList.add('reordering');
+      }
+      place();
+      reorder();
+      autoScroll();
     };
     const stop = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', stop);
-      el.removeEventListener('pointercancel', stop);
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', stop, true);
+      window.removeEventListener('blur', stop);
+      clearInterval(scrollTimer);
+      if (!dragging) return;
+      // Glide into its slot.
+      el.classList.add('settling');
       el.classList.remove('dragging');
-      if (dragging) this.workspace.activeSession?.focus();
+      this.el.classList.remove('reordering');
+      el.style.translate = '';
+      setTimeout(() => el.classList.remove('settling'), 160);
+      this.workspace.activeSession?.focus();
     };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', stop);
-    el.addEventListener('pointercancel', stop);
+    // On the window, not the tab: reordering moves the tab within the row,
+    // which would drop a pointer capture taken on it.
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', stop, true);
+    window.addEventListener('blur', stop);
   }
+
 
   // ---- rename ---------------------------------------------------------------------
 

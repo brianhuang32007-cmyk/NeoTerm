@@ -235,10 +235,51 @@ try {
 
   await run('tab.new');
   await waitFor('second tab', async () => (await state()).tabs === 2);
+
+  // Dragging a tab: it follows the cursor, and passing the other tab swaps them.
+  {
+    const order = () => page.evaluate(() => window.__neo.app.workspace.tabs.map((t) => t.id).join());
+    const before = await order();
+    // Drag the open (new) tab left past the first, then back, so the rest of
+    // the test finds the tabs as it left them.
+    const drag = async (from, toX) => {
+      const box = await page.locator('.tab').nth(from).boundingBox();
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 20, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x - 10, y, { steps: 4 });
+      const moved = (await page.locator('.tab.dragging').boundingBox()).x - box.x;
+      await page.mouse.move(toX, y, { steps: 10 });
+      await page.mouse.up();
+      await sleep(250);
+      return moved;
+    };
+    const first = await page.locator('.tab').nth(0).boundingBox();
+    const moved = await drag(1, first.x + 10);
+    check('a dragged tab follows the cursor', Math.abs(moved + 30) <= 2, `moved ${moved}px for -30px`);
+    check('dragging a tab past another reorders them', (await order()) !== before, before);
+    const second = await page.locator('.tab').nth(1).boundingBox();
+    await drag(0, second.x + second.width - 10);
+    check('dragging it back restores the order', (await order()) === before, await order());
+  }
   await waitForScreen(/% ?$/m);
   check('new tab opens', true);
   await type('printf "line %s\\n" {1..200}\r');
   await waitForScreen(/line 200/);
+
+  // Lots of tabs: the row scrolls instead of pushing past the window.
+  for (let i = 0; i < 14; i++) await run('tab.new');
+  await waitFor('many tabs', async () => (await state()).tabs === 16);
+  await sleep(300);
+  const row = await page.evaluate(() => {
+    const strip = document.querySelector('#tabstrip');
+    const r = strip.getBoundingClientRect();
+    const a = document.querySelector('.tab.active').getBoundingClientRect();
+    return { scrolls: strip.scrollWidth > strip.clientWidth, inside: r.right <= innerWidth, activeShown: a.left >= r.left - 1 && a.right <= r.right + 1 };
+  });
+  check('too many tabs scroll inside the window, with the open one in view', row.scrolls && row.inside && row.activeShown, JSON.stringify(row));
+  for (let i = 0; i < 14; i++) await run('tab.close');
+  await waitFor('back to two tabs', async () => (await state()).tabs === 2);
   await run('term.prevCommand');
   await sleep(150);
   check('jumping to the previous command scrolls up', await page.evaluate(() => {
