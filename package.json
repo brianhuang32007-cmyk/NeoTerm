@@ -81,6 +81,7 @@
       ],
       "category": "System",
       "icon": "assets/icon.png"
-    }
+    },
+    "afterSign": "scripts/after-sign.cjs"
   }
 }
