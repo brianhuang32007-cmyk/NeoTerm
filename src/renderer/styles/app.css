@@ -1534,15 +1534,18 @@ html.glow .tab {
 /* Every tab is outlined, softly, so it reads as a tab; brighter on hover.
    The open tab's frosted glass (below) overrides this. */
 html.glow .tab {
-  background: rgb(255 255 255 / 0.025);
+  background: rgb(255 255 255 / 0.012);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.11),
-    inset 1px 0 0 rgb(255 255 255 / 0.08),
-    inset -1px 0 0 rgb(255 255 255 / 0.08);
+    inset 0 1px 0 rgb(255 255 255 / 0.065),
+    inset 1px 0 0 rgb(255 255 255 / 0.045),
+    inset -1px 0 0 rgb(255 255 255 / 0.045);
+  /* Resting tabs recede: fainter text and icon than the open tab's. */
+  color: color-mix(in oklab, var(--fg) 46%, var(--bg));
   transition: background 0.15s, box-shadow 0.15s, color 0.15s;
 }
 
 html.glow .tab:hover {
+  color: var(--muted);
   background: rgb(255 255 255 / 0.045);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.2),
@@ -1551,11 +1554,11 @@ html.glow .tab:hover {
 }
 
 html.glow[data-dark='false'] .tab:not(.active) {
-  background: rgb(0 0 0 / 0.025);
+  background: rgb(0 0 0 / 0.012);
   box-shadow:
-    inset 0 1px 0 rgb(0 0 0 / 0.12),
-    inset 1px 0 0 rgb(0 0 0 / 0.09),
-    inset -1px 0 0 rgb(0 0 0 / 0.09);
+    inset 0 1px 0 rgb(0 0 0 / 0.07),
+    inset 1px 0 0 rgb(0 0 0 / 0.05),
+    inset -1px 0 0 rgb(0 0 0 / 0.05);
 }
 
 /* The open tab is a pane of frosted glass that grows out of the line below,
@@ -1918,23 +1921,6 @@ html.translucent .tab-settings {
 
 .ts-field ::placeholder {
   color: var(--faint);
-}
-
-.ts-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.ts-hint .icon {
-  color: var(--ansi-6);
-}
-
-.ts-hint code {
-  color: var(--fg);
-  font: 12px 'JetBrains Mono', ui-monospace, monospace;
 }
 
 .ts-error {

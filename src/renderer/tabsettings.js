@@ -26,7 +26,7 @@ export class TabSettings {
     });
     const repo = h('input', {
       id: 'ts-repo', type: 'text', value: tab.repo || '', spellcheck: false, autocomplete: 'off',
-      placeholder: 'https://github.com/owner/repo', 'aria-describedby': 'ts-repo-hint',
+      placeholder: 'https://github.com/owner/repo',
     });
     const context = h('textarea', {
       id: 'ts-context', rows: 4, spellcheck: true,
@@ -49,10 +49,7 @@ export class TabSettings {
         name),
       h('div', { class: 'ts-field' },
         h('label', { for: 'ts-repo' }, 'GitHub repository'),
-        repo,
-        h('div', { class: 'ts-hint', id: 'ts-repo-hint' },
-          icon('push', 13),
-          h('span', {}, h('code', {}, 'git push'), ' in this tab pushes here'))),
+        repo),
       h('div', { class: 'ts-field' },
         h('label', { for: 'ts-context' }, 'Context'),
         context),
