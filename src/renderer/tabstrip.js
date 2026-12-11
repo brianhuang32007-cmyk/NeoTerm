@@ -104,7 +104,18 @@ export class TabStrip {
 
   create(tab) {
     const parts = {
-      glyph: h('span', { class: 'tab-glyph', 'aria-hidden': 'true' }, '>_'),
+      // The code-window icon opens this tab's settings. The tab's status dot
+      // sits on its corner.
+      settings: h('button', {
+        class: 'tab-icon', title: 'Tab settings', 'aria-label': 'Tab settings', 'aria-haspopup': 'dialog', tabIndex: -1,
+        onclick: (event) => {
+          event.stopPropagation();
+          this.workspace.activateTab(tab);
+          this.app.openTabSettings(tab, event.currentTarget);
+        },
+        onpointerdown: (event) => event.stopPropagation(),
+        ondblclick: (event) => event.stopPropagation(),
+      }, icon('codeWindow', 16)),
       color: h('span', { class: 'tab-color', hidden: true }),
       state: h('span', { class: 'tab-state', hidden: true }),
       title: h('span', { class: 'tab-title' }),
@@ -120,7 +131,7 @@ export class TabStrip {
       }, icon('x', 12)),
     };
     const el = h('div', { class: 'tab', role: 'tab', dataset: { tab: tab.id } },
-      parts.glyph, parts.color, parts.state, parts.title, parts.detail, parts.key, parts.close);
+      parts.settings, parts.color, parts.title, parts.detail, parts.key, parts.close);
 
     el.addEventListener('pointerdown', (event) => this.pointerDown(event, tab, el));
     el.addEventListener('auxclick', (event) => {
@@ -133,6 +144,7 @@ export class TabStrip {
       event.preventDefault();
       this.menu(tab);
     });
+    parts.settings.append(parts.state);
     return { el, parts };
   }
 
@@ -148,7 +160,11 @@ export class TabStrip {
       parts.detail.textContent = tab.name ? '' : info.detail;
     }
     parts.detail.hidden = !parts.detail.textContent;
-    el.title = [tab.name, info.tooltip, paneCount > 1 ? `${paneCount} panes` : ''].filter(Boolean).join('\n');
+    el.title = [
+      tab.name, info.tooltip, paneCount > 1 ? `${paneCount} panes` : '',
+      tab.repo ? `git push → ${tab.repo}` : '', tab.context,
+    ].filter(Boolean).join('\n');
+    parts.settings.classList.toggle('has-repo', Boolean(tab.repo));
 
     parts.color.hidden = tab.color === null;
     if (tab.color !== null) parts.color.style.background = `var(--ansi-${tab.color})`;
@@ -161,7 +177,6 @@ export class TabStrip {
     else if (tab.unseen && !active) state = 'unseen';
     else if (info.state === 'failed' && !active) state = 'failed';
     parts.state.hidden = !state;
-    parts.glyph.hidden = Boolean(state); // the state dot takes the glyph's place
     parts.state.dataset.state = state;
 
     parts.key.textContent = index < 9 ? `${this.app.info.isMac ? '⌘' : 'Ctrl+'}${index + 1}` : '';
@@ -171,7 +186,7 @@ export class TabStrip {
 
   pointerDown(event, tab, el) {
     if (event.button !== 0 || this.renaming === tab.id) return;
-    if (event.target.closest('.tab-close')) return;
+    if (event.target.closest('.tab-close, .tab-icon')) return;
     this.workspace.activateTab(tab);
     const startX = event.clientX;
     // Where in the tab it was grabbed, so the tab stays under the cursor.
@@ -327,6 +342,7 @@ export class TabStrip {
 
   async menu(tab) {
     const choice = await window.neo.popupMenu([
+      { id: 'settings', label: 'Tab Settings…' },
       { id: 'rename', label: 'Rename Tab…' },
       {
         label: 'Tab Color',
@@ -347,7 +363,10 @@ export class TabStrip {
       { id: 'closeOthers', label: 'Close Other Tabs', enabled: this.workspace.tabs.length > 1 },
     ]);
     if (!choice) return;
-    if (choice === 'rename') this.rename(tab);
+    if (choice === 'settings') {
+      this.workspace.activateTab(tab);
+      this.app.openTabSettings(tab, this.items.get(tab.id)?.parts.settings);
+    } else if (choice === 'rename') this.rename(tab);
     else if (choice.startsWith('color:')) {
       tab.color = choice === 'color:none' ? null : Number(choice.slice(6));
       this.render();

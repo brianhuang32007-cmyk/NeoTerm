@@ -1520,7 +1520,7 @@ html.glow #tabstrip {
 
 html.glow .tab {
   flex-basis: 230px;
-  min-width: 156px; /* the >_ glyph and close button take more room here */
+  min-width: 156px; /* the settings icon and close button take more room here */
   height: 40px;
   gap: 10px;
   padding: 0 10px 0 18px;
@@ -1531,8 +1531,31 @@ html.glow .tab {
   letter-spacing: 0.01em;
 }
 
+/* Every tab is outlined, softly, so it reads as a tab; brighter on hover.
+   The open tab's frosted glass (below) overrides this. */
+html.glow .tab {
+  background: rgb(255 255 255 / 0.025);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.11),
+    inset 1px 0 0 rgb(255 255 255 / 0.08),
+    inset -1px 0 0 rgb(255 255 255 / 0.08);
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
 html.glow .tab:hover {
-  background: color-mix(in oklab, var(--fg) 6%, transparent);
+  background: rgb(255 255 255 / 0.045);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 1px 0 0 rgb(255 255 255 / 0.14),
+    inset -1px 0 0 rgb(255 255 255 / 0.14);
+}
+
+html.glow[data-dark='false'] .tab:not(.active) {
+  background: rgb(0 0 0 / 0.025);
+  box-shadow:
+    inset 0 1px 0 rgb(0 0 0 / 0.12),
+    inset 1px 0 0 rgb(0 0 0 / 0.09),
+    inset -1px 0 0 rgb(0 0 0 / 0.09);
 }
 
 /* The open tab is a pane of frosted glass that grows out of the line below,
@@ -1573,16 +1596,6 @@ html.glow .tab.active::after {
   background: radial-gradient(circle at 100% 0, transparent 12.5px, var(--glass-foot) 13px);
 }
 
-html.glow .tab-glyph {
-  flex: none;
-  font: 600 14px/1 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: -0.06em;
-  color: color-mix(in oklab, var(--fg) 90%, transparent);
-}
-
-html:not(.glow) .tab-glyph {
-  display: none;
-}
 
 html.glow .tab-close {
   width: 24px;
@@ -1739,4 +1752,180 @@ html.glow .tab.active::after {
   html.glow .tab.active::after {
     transition: none;
   }
+}
+
+/* ---- tab settings ---------------------------------------------------------- */
+
+/* The code-window icon at the front of each tab opens its settings. The tab's
+   status dot (running, finished, failed, unseen) sits on its corner. */
+.tab-icon {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tab-icon:hover {
+  background: var(--press);
+  color: var(--fg);
+}
+
+.tab-icon.open {
+  background: color-mix(in oklab, var(--accent) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 60%, transparent);
+  color: var(--fg);
+}
+
+/* A tab with a push target: the icon picks up the accent. */
+.tab-icon.has-repo {
+  color: color-mix(in oklab, var(--accent), var(--fg) 25%);
+}
+
+.tab-icon .tab-state {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.tab-icon .tab-state[data-state='running'] {
+  width: 8px;
+  height: 8px;
+  box-shadow: none;
+}
+
+.tab-settings {
+  position: fixed;
+  z-index: 70;
+  width: 380px;
+  max-width: calc(100vw - 2 * var(--glow-margin, 0px) - 24px);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--raise);
+  color: var(--fg);
+  box-shadow: var(--shadow), 0 0 0 1px color-mix(in oklab, var(--accent) 12%, transparent);
+  animation: ts-in 0.14s ease-out;
+}
+
+/* Solid even over a see-through window, so nothing shows through it. */
+html.translucent .tab-settings {
+  background: color-mix(in oklab, var(--bg), var(--fg) 6%);
+}
+
+@keyframes ts-in {
+  from { opacity: 0; translate: 0 -4px; }
+}
+
+.ts-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+}
+
+.ts-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--accent);
+}
+
+.ts-title {
+  flex: 1;
+  color: var(--fg);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.ts-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ts-field label {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.ts-field input,
+.ts-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13.5px;
+  user-select: text;
+}
+
+.ts-field input:focus,
+.ts-field textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
+}
+
+#ts-repo {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12.5px;
+}
+
+.ts-field textarea {
+  font-family: var(--ui);
+  height: 92px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.ts-field ::placeholder {
+  color: var(--faint);
+}
+
+.ts-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ts-hint .icon {
+  color: var(--ansi-6);
+}
+
+.ts-hint code {
+  color: var(--fg);
+  font: 12px 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.ts-error {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.ts-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-settings { animation: none; }
+  html.glow .tab { transition: none; }
 }

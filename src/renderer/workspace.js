@@ -73,6 +73,8 @@ export class Workspace {
       id: `t${nextTabId++}`,
       name: null,
       color: null,
+      repo: null, // tab settings: where `git push` in this tab goes
+      context: '', // tab settings: notes on what this tab is for
       root: leaf(session),
       active: session,
       zoomed: null,
@@ -174,7 +176,7 @@ export class Workspace {
     if (!tab) return;
     const current = tab.active;
     const cwd = await this.directoryForNew();
-    const session = new TerminalSession(this.app, { cwd });
+    const session = new TerminalSession(this.app, { cwd, repo: tab.repo });
     tab.zoomed = null;
     tab.root = mapLeaf(tab.root, current, (node) => ({ dir, ratio: 0.5, a: node, b: leaf(session) }));
     tab.active = session;

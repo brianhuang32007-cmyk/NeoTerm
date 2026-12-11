@@ -9,6 +9,7 @@ import { Palette } from './palette.js';
 import { Settings } from './settings.js';
 import { StatusBar } from './statusbar.js';
 import { TabStrip } from './tabstrip.js';
+import { TabSettings } from './tabsettings.js';
 import { applyChrome } from './theme.js';
 import { Workspace } from './workspace.js';
 
@@ -193,6 +194,12 @@ const app = {
     if (choice !== 'edit.find') session.focus();
   },
 
+  /** The settings panel a tab's code-window icon opens. */
+  openTabSettings(tab, anchor) {
+    if (tabSettings.isOpen && tabSettings.tab === tab) tabSettings.close();
+    else tabSettings.open(tab, anchor);
+  },
+
   toast(message, { long = false } = {}) {
     const el = h('div', { class: 'toast', role: 'status' }, message);
     $('#toasts').append(el);
@@ -284,6 +291,7 @@ let statusBar;
 let palette;
 let settings;
 let findBar;
+let tabSettings;
 
 const refreshUi = frameThrottle(() => {
   tabStrip.render();
@@ -366,6 +374,7 @@ async function start() {
   palette = new Palette(app, $('#palette'));
   settings = new Settings(app, $('#settings'));
   findBar = new FindBar(app);
+  tabSettings = new TabSettings(app);
   app.workspace.onChange = refreshUi;
   wireChrome();
   app.applyConfig(config);

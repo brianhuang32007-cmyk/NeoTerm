@@ -236,6 +236,54 @@ try {
   await run('tab.new');
   await waitFor('second tab', async () => (await state()).tabs === 2);
 
+  // Tab settings: the code-window icon opens them; a repo set there becomes
+  // where a plain `git push` in that tab goes, and not in other tabs.
+  {
+    await page.locator('.tab').nth(0).locator('.tab-icon').click();
+    await page.waitForSelector('.tab-settings');
+    check('the tab icon opens tab settings', await page.evaluate(() => document.activeElement?.id === 'ts-name'));
+    await page.fill('#ts-repo', 'nope; rm -rf ~');
+    await page.click('.tab-settings .btn.primary');
+    await sleep(150);
+    check('tab settings refuse a link that isn\'t a repo', await page.evaluate(() => !document.querySelector('.ts-error').hidden));
+    await page.fill('#ts-repo', 'github.com/octo/demo');
+    await page.fill('#ts-context', 'demo notes');
+    await page.click('.tab-settings .btn.primary');
+    await waitFor('panel closes', async () => page.evaluate(() => !document.querySelector('.tab-settings')));
+    // The tab redraws on the next frame; wait for its tooltip to catch up.
+    const read = () => page.evaluate(() => {
+      const t = window.__neo.app.workspace.tabs[0];
+      return { repo: t.repo, context: t.context, tooltip: document.querySelector('.tab').title };
+    });
+    const saved = await waitFor('tab tooltip', async () => {
+      const now = await read();
+      return now.tooltip.includes('git push →') ? now : null;
+    }, 3000).catch(read);
+    check('tab settings save the repo and context', saved.repo === 'https://github.com/octo/demo' && saved.context === 'demo notes'
+      && saved.tooltip.includes('git push → https://github.com/octo/demo'), JSON.stringify(saved));
+    await page.evaluate(() => window.__neo.app.run('tab.select1'));
+    await type('clear; echo "push=$(git config --get remote.pushDefault)@$(git config --get remote.neoterm.url)"\r');
+    await waitForScreen(/^push=neoterm@https:\/\/github.com\/octo\/demo$/m);
+    check('git push in that tab goes to its repo', true);
+    await page.evaluate(() => window.__neo.app.run('tab.select2'));
+    await type('clear; echo "push=$(git config --get remote.pushDefault)."\r');
+    await waitForScreen(/^push=\.$/m);
+    check('other tabs keep their usual git push', true);
+    // Clear it again so the rest of the test sees plain tabs.
+    await page.evaluate(() => window.__neo.app.run('tab.select1'));
+    await page.locator('.tab').nth(0).locator('.tab-icon').click();
+    await page.waitForSelector('.tab-settings');
+    await page.fill('#ts-repo', '');
+    await page.fill('#ts-context', '');
+    await page.click('.tab-settings .btn.primary');
+    await waitFor('panel closes again', async () => page.evaluate(() => !document.querySelector('.tab-settings')));
+    await type('clear; echo "push=$(git config --get remote.pushDefault)."\r');
+    await waitForScreen(/^push=\.$/m);
+    check('clearing the repo puts git push back', true);
+    await page.evaluate(() => window.__neo.app.run('tab.select2'));
+    await sleep(200);
+  }
+
   // Dragging a tab: it follows the cursor, and passing the other tab swaps them.
   {
     const order = () => page.evaluate(() => window.__neo.app.workspace.tabs.map((t) => t.id).join());
@@ -245,9 +293,10 @@ try {
     const drag = async (from, toX) => {
       const box = await page.locator('.tab').nth(from).boundingBox();
       const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + 20, y);
+      const grabX = box.x + box.width / 2; // the middle, clear of the settings icon
+      await page.mouse.move(grabX, y);
       await page.mouse.down();
-      await page.mouse.move(box.x - 10, y, { steps: 4 });
+      await page.mouse.move(grabX - 30, y, { steps: 4 });
       const moved = (await page.locator('.tab.dragging').boundingBox()).x - box.x;
       lifted.push(await page.evaluate(() => {
         // Solid: the text of tabs it passes over must not show through it.

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConfigStore } from './config.js';
 import { buildAppMenu } from './menu.js';
-import { PtyManager, defaultShell } from './pty.js';
+import { PtyManager, defaultShell, normalizeRepo } from './pty.js';
 import { resolveTheme } from '../shared/themes.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -342,6 +342,13 @@ function registerIpc() {
   ipcMain.on('pty:kill', (_event, id) => ptys.kill(id));
   ipcMain.handle('pty:cwd', (_event, id) => ptys.cwd(id));
   ipcMain.handle('pty:process', (_event, id) => ptys.foregroundProcess(id));
+  // Tab settings: check a repo link, then point each of the tab's shells at it.
+  ipcMain.handle('tab:set-repo', (_event, ids, repo) => {
+    const result = normalizeRepo(repo);
+    if (result.error) return result;
+    for (const id of Array.isArray(ids) ? ids : []) ptys.setRepo(Number(id), result.url);
+    return result;
+  });
 
   ipcMain.handle('git:branch', (_event, dir) => (typeof dir === 'string' && dir ? gitBranch(dir) : null));
 
@@ -447,6 +454,7 @@ app.on('second-instance', () => createWindow());
 app.whenReady().then(() => {
   if (isTest && isMac) app.setActivationPolicy('accessory');
   ptys.options.locale = app.getLocale();
+  ptys.options.tabEnvDir = path.join(app.getPath('userData'), 'tab-env');
   store.load();
   store.watch();
   loadState();

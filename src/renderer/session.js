@@ -16,8 +16,9 @@ export class TerminalSession {
    * @param {object} app  shared app object (config, theme, info, event hooks)
    * @param {{ cwd?: string|null }} options
    */
-  constructor(app, { cwd = null } = {}) {
+  constructor(app, { cwd = null, repo = null } = {}) {
     this.app = app;
+    this.repo = repo; // the tab's push target, for a pane opened in that tab
     this.key = `p${nextKey++}`;
     this.ptyId = null;
     this.startCwd = cwd;
@@ -137,7 +138,7 @@ export class TerminalSession {
 
     this.registerHandlers();
 
-    const result = await window.neo.pty.create({ cols: term.cols, rows: term.rows, cwd: this.startCwd });
+    const result = await window.neo.pty.create({ cols: term.cols, rows: term.rows, cwd: this.startCwd, repo: this.repo });
     if (this.disposed) {
       if (result?.id) window.neo.pty.kill(result.id);
       return;

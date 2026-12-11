@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('neo', {
     kill: (id) => ipcRenderer.send('pty:kill', id),
     cwd: (id) => ipcRenderer.invoke('pty:cwd', id),
     process: (id) => ipcRenderer.invoke('pty:process', id),
+    setRepo: (ids, repo) => ipcRenderer.invoke('tab:set-repo', ids, repo),
     onData: (callback) => on('pty:data', callback),
     onExit: (callback) => on('pty:exit', callback),
     onProcess: (callback) => on('pty:process', callback),

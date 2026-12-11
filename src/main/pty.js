@@ -50,6 +50,46 @@ function splitArgs(text) {
   return out;
 }
 
+/**
+ * A tab's GitHub repo link, checked and tidied, or { error }. "github.com/a/b"
+ * gains https://. Only plain URL characters get through, because the value is
+ * written into a shell file and handed to git.
+ */
+export function normalizeRepo(input) {
+  let url = String(input ?? '').trim();
+  if (!url) return { url: null };
+  if (/^(www\.)?github\.com\//i.test(url)) url = `https://${url.replace(/^www\./i, '')}`;
+  const https = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/[A-Za-z0-9._~\/-]+$/;
+  const ssh = /^git@[A-Za-z0-9.-]+:[A-Za-z0-9._~\/-]+$/;
+  if ((!https.test(url) && !ssh.test(url)) || url.includes('..')) {
+    return { error: 'That isn’t a repository link. Use one like https://github.com/owner/repo' };
+  }
+  return { url: url.replace(/\/+$/, '') };
+}
+
+/**
+ * Environment that makes a plain `git push` go to `url`: a remote named
+ * "neoterm" for this shell only, set as the default place to push, pushing
+ * the current branch to the branch of the same name there (push.default
+ * current, so a branch with no upstream, or one tracking origin, still goes
+ * to the tab's repo). Nothing is written to the project's git config, and
+ * `git push origin` and every other remote work as usual. (git reads config
+ * from GIT_CONFIG_COUNT/KEY_n/VALUE_n, since 2.31.)
+ */
+export function pushTargetEnv(url) {
+  return {
+    GIT_CONFIG_COUNT: '3',
+    GIT_CONFIG_KEY_0: 'remote.neoterm.url',
+    GIT_CONFIG_VALUE_0: url,
+    GIT_CONFIG_KEY_1: 'remote.pushDefault',
+    GIT_CONFIG_VALUE_1: 'neoterm',
+    GIT_CONFIG_KEY_2: 'push.default',
+    GIT_CONFIG_VALUE_2: 'current',
+  };
+}
+
+const PUSH_KEYS = Object.keys(pushTargetEnv(''));
+
 export class PtyManager {
   /**
    * @param {{ integrationDir: string, appVersion: string, locale: string, isPackaged: boolean }} options
@@ -60,7 +100,40 @@ export class PtyManager {
     this.nextId = 1;
   }
 
-  buildEnv(config, shellName) {
+  /** Per-shell files the zsh integration picks up (see setRepo). */
+  tabEnvFile(id) {
+    const dir = this.options.tabEnvDir;
+    return dir ? path.join(dir, `${process.pid}-${id}.zsh`) : null;
+  }
+
+  removeTabEnv(id) {
+    const file = this.tabEnvFile(id);
+    if (file) fs.rm(file, { force: true }, () => {});
+  }
+
+  /**
+   * Point a running shell's `git push` at a repo (or stop, with url null).
+   * Its environment can't be changed from outside, so this leaves a file the
+   * zsh integration sources, then deletes, before the next command runs.
+   */
+  setRepo(id, url) {
+    const session = this.sessions.get(id);
+    const file = this.tabEnvFile(id);
+    if (!session || session.exited || !file) return false;
+    const quote = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+    const lines = url
+      ? Object.entries(pushTargetEnv(url)).map(([k, v]) => `export ${k}=${quote(v)}`)
+      : [`unset ${PUSH_KEYS.join(' ')}`];
+    try {
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  buildEnv(config, shellName, { repo = null, tabEnvFile = null } = {}) {
     const env = { ...process.env };
     // Don't leak how NeoTerm itself was launched into the user's shell.
     for (const key of Object.keys(env)) {
@@ -85,6 +158,11 @@ export class PtyManager {
       env.NEOTERM_INTEGRATION_DIR = dir;
       if (config.shell.prompt) env.NEOTERM_PROMPT = '1';
     }
+    // A tab's push target (tab settings): new shells get it straight away;
+    // running zsh shells pick up changes through the file setRepo writes.
+    for (const key of PUSH_KEYS) delete env[key];
+    if (repo) Object.assign(env, pushTargetEnv(repo));
+    if (tabEnvFile) env.NEOTERM_TAB_ENV = tabEnvFile;
     for (const [key, value] of Object.entries(config.shell.env || {})) {
       if (value === null || value === false) delete env[key];
       else env[key] = String(value);
@@ -93,7 +171,7 @@ export class PtyManager {
   }
 
   /** Start a shell for a window. Returns { id, pid, shell } or { error }. */
-  create(webContents, config, { cols, rows, cwd } = {}) {
+  create(webContents, config, { cols, rows, cwd, repo } = {}) {
     // An empty setting means your login shell. (expandHome('') is your home
     // folder, so it must not see the empty case: that would try to run a folder.)
     const program = config.shell.program.trim();
@@ -113,7 +191,10 @@ export class PtyManager {
         cols: Math.max(2, cols | 0) || 80,
         rows: Math.max(1, rows | 0) || 24,
         cwd: dir,
-        env: this.buildEnv(config, shellName),
+        env: this.buildEnv(config, shellName, {
+          repo: normalizeRepo(repo).url || null,
+          tabEnvFile: this.tabEnvFile(this.nextId),
+        }),
       });
     } catch (err) {
       return { error: `Couldn't start ${shell}: ${err.message}` };
@@ -158,6 +239,7 @@ export class PtyManager {
       flush();
       send('pty:exit', { exitCode, signal });
       this.sessions.delete(id);
+      this.removeTabEnv(id);
     });
 
     session.poll = setInterval(() => {
@@ -203,6 +285,7 @@ export class PtyManager {
     clearInterval(s.poll);
     clearTimeout(s.flushTimer);
     this.sessions.delete(id);
+    this.removeTabEnv(id);
     try {
       s.proc.kill();
     } catch {

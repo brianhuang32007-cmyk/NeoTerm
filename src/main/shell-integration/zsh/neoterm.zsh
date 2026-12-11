@@ -65,8 +65,18 @@ __neoterm_set_prompt() {
   __neoterm_last_prompt=$PROMPT
 }
 
+# Tab settings in NeoTerm can point this shell's `git push` at a repo. The app
+# can't change a running shell's environment, so it leaves a file of exports
+# here; read it (once) before each command and at each prompt.
+__neoterm_tab_env() {
+  [[ -n $NEOTERM_TAB_ENV && -r $NEOTERM_TAB_ENV ]] || return 0
+  builtin source "$NEOTERM_TAB_ENV"
+  command rm -f -- "$NEOTERM_TAB_ENV"
+}
+
 __neoterm_precmd() {
   local ret=$?
+  __neoterm_tab_env
   if [[ -n $__neoterm_running ]]; then
     builtin printf '\e]133;D;%s\a' $ret
     __neoterm_running=
@@ -77,6 +87,7 @@ __neoterm_precmd() {
 }
 
 __neoterm_preexec() {
+  __neoterm_tab_env
   __neoterm_running=1
   local cmd=${1//[[:cntrl:]]/ }
   builtin printf '\e]7701;C;%s\a' "${cmd[1,300]}"
