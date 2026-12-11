@@ -119,7 +119,35 @@ function boundsForNewWindow() {
 
 // ---- windows ------------------------------------------------------------------
 
-function createWindow({ cwd } = {}) {
+/** Fade a window in over ~180 ms (eased) instead of popping onto the screen. */
+function fadeInWindow(win) {
+  win.setOpacity(0);
+  const started = Date.now();
+  const step = () => {
+    if (win.isDestroyed()) return;
+    const t = Math.min(1, (Date.now() - started) / 180);
+    win.setOpacity(1 - (1 - t) ** 3);
+    if (t < 1) setTimeout(step, 12);
+  };
+  setTimeout(step, 12);
+}
+
+// A tab being dragged out into its own window: source window id → state.
+const tearOffs = new Map();
+
+function followCursor(win, grab) {
+  if (!win || win.isDestroyed()) return;
+  const p = screen.getCursorScreenPoint();
+  win.setPosition(Math.round(p.x - grab.x), Math.round(p.y - grab.y));
+}
+
+/**
+ * detached: a tab dragged out of another window, to rebuild here (see
+ * workspace.adoptTab). bounds: where to put the window. fadeIn: appear by
+ * fading in rather than popping. focus: false shows it without taking focus
+ * (it is still being dragged).
+ */
+function createWindow({ cwd, bounds, detached = null, fadeIn = false, focus = true } = {}) {
   const config = store.get();
   const theme = currentTheme();
   const translucent = config.appearance.translucency > 0 && isMac;
@@ -130,7 +158,7 @@ function createWindow({ cwd } = {}) {
   // --glow-margin in app.css), and the window buttons move inside it.
   const glow = isMac && config.appearance.glow;
   const win = new BrowserWindow({
-    ...boundsForNewWindow(),
+    ...(bounds || boundsForNewWindow()),
     minWidth: 460,
     minHeight: 300,
     show: false,
@@ -153,11 +181,12 @@ function createWindow({ cwd } = {}) {
   });
   win.neoGlow = glow;
   const contents = win.webContents;
-  windowInfo.set(contents.id, { cwd: cwd || null });
+  windowInfo.set(contents.id, { cwd: cwd || null, detached });
 
   win.once('ready-to-show', () => {
     if (testHidden) return;
-    if (isTest) win.showInactive();
+    if (fadeIn) fadeInWindow(win);
+    if (isTest || !focus) win.showInactive();
     else win.show();
   });
 
@@ -250,6 +279,14 @@ function followResize(win) {
   win.setBounds({ x, y, width, height });
 }
 
+/** A window's dragged-in tab, handed over once. */
+function takeDetached(id) {
+  const info = windowInfo.get(id);
+  const detached = info?.detached || null;
+  if (info) info.detached = null;
+  return detached;
+}
+
 function windowFor(event) {
   return BrowserWindow.fromWebContents(event.sender);
 }
@@ -324,6 +361,7 @@ function registerIpc() {
     configError: store.error,
     defaultShell: defaultShell(),
     initialCwd: windowInfo.get(event.sender.id)?.cwd || null,
+    detached: takeDetached(event.sender.id),
     fullscreen: windowFor(event)?.isFullScreen() || false,
     glow: Boolean(windowFor(event)?.neoGlow),
   }));
@@ -345,6 +383,41 @@ function registerIpc() {
   ipcMain.on('pty:kill', (_event, id) => ptys.kill(id));
   ipcMain.handle('pty:cwd', (_event, id) => ptys.cwd(id));
   ipcMain.handle('pty:process', (_event, id) => ptys.foregroundProcess(id));
+  // Dragging a tab out: park its shells, open a window under the cursor
+  // that will adopt them, and keep it under the cursor until let go.
+  ipcMain.handle('tab:tear-off', (event, payload, grab) => {
+    const source = windowFor(event);
+    if (!source || !payload?.tree) return { ok: false };
+    const ids = [];
+    const collect = (node) => (node.pane ? node.pane.ptyId != null && ids.push(Number(node.pane.ptyId)) : (collect(node.a), collect(node.b)));
+    collect(payload.tree);
+    ptys.hold(ids, event.sender);
+    const g = { x: Number(grab?.x) || 0, y: Number(grab?.y) || 0 };
+    const p = screen.getCursorScreenPoint();
+    const [width, height] = source.getSize();
+    const win = createWindow({
+      bounds: { x: Math.round(p.x - g.x), y: Math.round(p.y - g.y), width, height },
+      detached: payload, fadeIn: true, focus: false,
+    });
+    tearOffs.set(event.sender.id, { win, grab: g });
+    return { ok: true };
+  });
+  ipcMain.on('tab:tear-off-move', (event) => {
+    const t = tearOffs.get(event.sender.id);
+    if (t) followCursor(t.win, t.grab);
+  });
+  ipcMain.on('tab:tear-off-end', (event) => {
+    const t = tearOffs.get(event.sender.id);
+    tearOffs.delete(event.sender.id);
+    if (!t || t.win.isDestroyed()) return;
+    followCursor(t.win, t.grab);
+    if (!isTest) {
+      if (t.win.isVisible()) t.win.focus();
+      else t.win.once('show', () => t.win.focus());
+    }
+  });
+  ipcMain.handle('pty:adopt', (event, id) => ptys.adopt(Number(id), event.sender));
+
   // Ask: a question about a folder, answered by the Claude Code CLI.
   ipcMain.on('ask:start', (event, options) => {
     const o = options || {};

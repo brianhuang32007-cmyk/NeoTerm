@@ -189,11 +189,20 @@ export class TabStrip {
     if (event.target.closest('.tab-close, .tab-icon')) return;
     this.workspace.activateTab(tab);
     const startX = event.clientX;
+    const startY = event.clientY;
+    const box0 = el.getBoundingClientRect();
     // Where in the tab it was grabbed, so the tab stays under the cursor.
-    const grab = startX - el.getBoundingClientRect().left;
+    const grab = startX - box0.left;
+    const grabY = startY - box0.top;
     let dragging = false;
     let lastX = startX;
+    let lastY = startY;
     let scrollTimer = null;
+    // 'row': sliding along the tab row. 'lifted': pulled out of the row,
+    // floating as a small window (a new window if let go). 'away': dragged
+    // past the window's edge: now a real window following the cursor.
+    let mode = 'row';
+    let ghost = null;
 
     // Lay the tab where the cursor is, measured from where the row would put
     // it, and clamped to the row.
@@ -223,13 +232,10 @@ export class TabStrip {
       if (before !== null && middle < before) to = from - 1;
       else if (after !== null && middle > after) to = from + 1;
       if (to === from) return;
-      // Note where every other tab is on screen, reorder, then slide each from
-      // there to its new slot.
-      const others = [...this.items.values()].map((item) => item.el).filter((e) => e !== el);
-      const was = new Map(others.map((e) => [e, e.getBoundingClientRect().left]));
-      this.workspace.moveTab(tab, to);
-      this.render(); // reorder the row now, not next frame, so place() measures the new spot
-      for (const e of others) slideFrom(e, was.get(e));
+      this.withSlides(el, () => {
+        this.workspace.moveTab(tab, to);
+        this.render(); // reorder the row now, not next frame, so place() measures the new spot
+      });
       place();
     };
 
@@ -237,6 +243,7 @@ export class TabStrip {
     const autoScroll = () => {
       clearInterval(scrollTimer);
       scrollTimer = null;
+      if (mode !== 'row') return;
       const row = this.el.getBoundingClientRect();
       const edge = 36;
       const dir = lastX < row.left + edge ? -1 : lastX > row.right - edge ? 1 : 0;
@@ -250,10 +257,81 @@ export class TabStrip {
       }, 16);
     };
 
+    // ---- pulling a tab out into its own window ----
+
+    const frame = () => document.querySelector('#app').getBoundingClientRect();
+    const outOfRow = () => {
+      const row = this.el.getBoundingClientRect();
+      return lastY < row.top - 28 || lastY > row.bottom + 34;
+    };
+    // Anywhere over the tab bar counts, not just the row of tabs (which
+    // shrinks while one is pulled out).
+    const backInRow = () => {
+      const bar = document.querySelector('#titlebar').getBoundingClientRect();
+      return lastY >= bar.top - 6 && lastY <= bar.bottom + 14 && lastX >= bar.left && lastX <= bar.right;
+    };
+    const outOfWindow = () => {
+      const f = frame();
+      return lastX < f.left || lastX > f.right || lastY < f.top || lastY > f.bottom;
+    };
+    const moveGhost = () => {
+      if (ghost) ghost.style.translate = `${Math.round(lastX - grab)}px ${Math.round(lastY - grabY)}px`;
+    };
+
+    const lift = () => {
+      mode = 'lifted';
+      clearInterval(scrollTimer);
+      const box = el.getBoundingClientRect();
+      ghost = this.makeGhost(el, box.width);
+      moveGhost();
+      document.body.append(ghost);
+      // Its slot closes up: the tab leaves the row and its neighbours slide in.
+      this.withSlides(el, () => {
+        el.style.display = 'none';
+      });
+      document.documentElement.classList.add('tearing-tab');
+    };
+
+    const lowerBack = () => {
+      mode = 'row';
+      const from = ghost.querySelector('.tab').getBoundingClientRect();
+      ghost.remove();
+      ghost = null;
+      document.documentElement.classList.remove('tearing-tab');
+      this.withSlides(el, () => {
+        el.style.display = '';
+      });
+      place();
+      // Drop from where the floating tab was into the row.
+      const at = el.getBoundingClientRect();
+      if (!reduceMotion.matches) {
+        el.animate([{ transform: `translateY(${from.top - at.top}px)` }, { transform: 'none' }], SLIDE);
+      }
+    };
+
+    // Hand the tab to a new window under the cursor. Its preview fades as
+    // the window fades in over the same spot.
+    const tearOff = () => {
+      mode = 'away';
+      const row = this.el.getBoundingClientRect();
+      const padLeft = parseFloat(getComputedStyle(this.el).paddingLeft) || 0;
+      const where = { x: row.left + padLeft + grab, y: box0.top + grabY }; // the tab's spot in the new window
+      const fading = ghost;
+      ghost = null;
+      document.documentElement.classList.remove('tearing-tab');
+      if (fading) {
+        const out = fading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduceMotion.matches ? 0 : 200, easing: 'ease-out', fill: 'forwards' });
+        out.finished.then(() => fading.remove(), () => fading.remove());
+      }
+      const payload = this.workspace.detachTab(tab);
+      return window.neo.tearOff.start(payload, where);
+    };
+
     const move = (ev) => {
       lastX = ev.clientX;
+      lastY = ev.clientY;
       if (!dragging) {
-        if (Math.abs(lastX - startX) < 5) return;
+        if (Math.hypot(lastX - startX, lastY - startY) < 5) return;
         dragging = true;
         el.neoDrag = (el.neoDrag || 0) + 1; // a settle still landing from a last drag must not undo this one
         for (const animation of el.getAnimations()) animation.finish();
@@ -261,17 +339,45 @@ export class TabStrip {
         this.el.classList.add('reordering');
         document.documentElement.classList.add('dragging-tab');
       }
-      place();
-      reorder();
-      autoScroll();
+      const canTear = this.workspace.tabs.length > 1;
+      if (mode === 'row') {
+        if (canTear && (outOfRow() || outOfWindow())) lift();
+        else {
+          place();
+          reorder();
+          autoScroll();
+          return;
+        }
+      }
+      if (mode === 'lifted') {
+        if (backInRow()) {
+          lowerBack();
+          reorder();
+          return;
+        }
+        moveGhost();
+        if (outOfWindow()) tearing = tearOff();
+        return;
+      }
+      if (mode === 'away') window.neo.tearOff.move();
     };
-    const stop = () => {
+    let tearing = null;
+
+    const stop = async () => {
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', stop, true);
       window.removeEventListener('pointercancel', stop, true);
       window.removeEventListener('blur', stop);
       clearInterval(scrollTimer);
       if (!dragging) return;
+      document.documentElement.classList.remove('dragging-tab');
+      this.el.classList.remove('reordering');
+      if (mode === 'lifted') tearing = tearOff(); // let go outside the row: a new window right here
+      if (mode === 'away') {
+        await tearing;
+        window.neo.tearOff.end();
+        return;
+      }
       // Settle into the slot from wherever it was let go. It stays lifted
       // (solid, above the others) until it lands.
       const from = el.getBoundingClientRect().left;
@@ -281,8 +387,6 @@ export class TabStrip {
       const land = () => {
         if (el.neoDrag !== drag) return; // picked up again before it landed
         el.classList.remove('dragging');
-        this.el.classList.remove('reordering');
-        document.documentElement.classList.remove('dragging-tab');
       };
       const settling = el.getAnimations().find((animation) => !(animation instanceof CSSTransition));
       if (settling) {
@@ -300,6 +404,33 @@ export class TabStrip {
     window.addEventListener('pointercancel', stop, true);
     window.addEventListener('blur', stop);
   }
+
+  /** Run a change to the row, sliding every other tab from where it was to where it ends up. */
+  withSlides(except, change) {
+    const others = [...this.items.values()].map((item) => item.el).filter((e) => e !== except && e.isConnected);
+    const was = new Map(others.map((e) => [e, e.getBoundingClientRect().left]));
+    change();
+    for (const e of others) if (e.isConnected) slideFrom(e, was.get(e));
+  }
+
+  /**
+   * The floating preview of a tab pulled out of the row: the tab itself on
+   * top of a small window, which is what letting go will make.
+   */
+  makeGhost(el, width) {
+    const tab = el.cloneNode(true);
+    tab.classList.add('active', 'dragging');
+    tab.style.translate = '';
+    tab.style.width = `${width}px`;
+    tab.removeAttribute('title');
+    const app = document.querySelector('#app').getBoundingClientRect();
+    const w = Math.round(Math.max(width + 60, Math.min(420, app.width * 0.36)));
+    const lines = [0.72, 0.46, 0.6].map((f) => h('span', { style: { width: `${Math.round(f * 100)}%` } }));
+    return h('div', { class: 'tear-ghost', 'aria-hidden': 'true' },
+      tab,
+      h('div', { class: 'tear-window', style: { width: `${w}px`, height: `${Math.round(w * 0.58)}px` } }, lines));
+  }
+
 
 
 

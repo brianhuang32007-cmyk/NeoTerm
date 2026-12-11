@@ -137,6 +137,65 @@ export class Workspace {
     for (const tab of others) this.removeTab(tab);
   }
 
+  /**
+   * Take a tab out of this window to move it to a new one: its panes are
+   * snapshotted and let go without stopping their shells. Returns what the
+   * new window needs to rebuild it.
+   */
+  detachTab(tab) {
+    const snapshot = (node) => (node.session
+      ? { pane: node.session.snapshot(), active: node.session === tab.active }
+      : { dir: node.dir, ratio: node.ratio, a: snapshot(node.a), b: snapshot(node.b) });
+    const payload = {
+      name: tab.name, color: tab.color, repo: tab.repo, context: tab.context,
+      tree: snapshot(tab.root),
+    };
+    const index = this.tabs.indexOf(tab);
+    for (const session of leaves(tab.root)) session.release();
+    tab.el.remove();
+    this.tabs.splice(index, 1);
+    if (this.activeTab === tab) this.activateTab(this.tabs[Math.min(index, this.tabs.length - 1)]);
+    else this.onChange();
+    return payload;
+  }
+
+  /** Rebuild a tab another window let go of (see detachTab), shells and all. */
+  async adoptTab(payload) {
+    let active = null;
+    const build = (node) => {
+      if (node.pane) {
+        const session = new TerminalSession(this.app, { cwd: node.pane.cwd, repo: payload.repo, adopt: node.pane });
+        if (node.active) active = session;
+        return leaf(session);
+      }
+      return { dir: node.dir, ratio: node.ratio, a: build(node.a), b: build(node.b) };
+    };
+    const root = build(payload.tree);
+    const sessions = leaves(root);
+    const tab = {
+      id: `t${nextTabId++}`,
+      name: payload.name ?? null,
+      color: payload.color ?? null,
+      repo: payload.repo ?? null,
+      context: payload.context ?? '',
+      root,
+      active: active || sessions[0],
+      zoomed: null,
+      broadcast: false,
+      unseen: false,
+      attention: null,
+      el: h('div', { class: 'tabview', role: 'tabpanel' }),
+    };
+    this.tabs.push(tab);
+    this.rootEl.append(tab.el);
+    this.renderTab(tab);
+    this.activateTab(tab);
+    await Promise.all(sessions.map((session) => session.start()));
+    tab.active.focus();
+    this.onChange();
+    return tab;
+  }
+
   removeTab(tab) {
     const index = this.tabs.indexOf(tab);
     if (index === -1) return;

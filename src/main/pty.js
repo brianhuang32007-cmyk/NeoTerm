@@ -204,16 +204,20 @@ export class PtyManager {
     const session = {
       id, proc, webContents, shell, shellName, buffer: [], bufferSize: 0, flushTimer: null,
       unacked: 0, paused: false, lastProcess: shellName, poll: null, exited: false,
+      held: false, // true while moving to another window: output waits in the buffer
     };
     this.sessions.set(id, session);
 
+    // The window can change: a tab dragged out moves its shells to a new one.
     const send = (channel, ...payload) => {
-      if (!webContents.isDestroyed()) webContents.send(channel, id, ...payload);
+      const wc = session.webContents;
+      if (wc && !wc.isDestroyed()) wc.send(channel, id, ...payload);
     };
+    session.send = send;
     const flush = () => {
       clearTimeout(session.flushTimer);
       session.flushTimer = null;
-      if (!session.bufferSize) return;
+      if (!session.bufferSize || session.held) return;
       const data = session.buffer.join('');
       session.buffer = [];
       session.bufferSize = 0;
@@ -236,6 +240,11 @@ export class PtyManager {
     proc.onExit(({ exitCode, signal }) => {
       session.exited = true;
       clearInterval(session.poll);
+      if (session.held) {
+        // Tell the window that adopts it.
+        session.pendingExit = { exitCode, signal };
+        return;
+      }
       flush();
       send('pty:exit', { exitCode, signal });
       this.sessions.delete(id);
@@ -244,6 +253,7 @@ export class PtyManager {
 
     session.poll = setInterval(() => {
       const name = this.foregroundProcess(id);
+      if (session.held) return;
       if (name && name !== session.lastProcess) {
         session.lastProcess = name;
         send('pty:process', name);
@@ -284,6 +294,7 @@ export class PtyManager {
     if (!s) return;
     clearInterval(s.poll);
     clearTimeout(s.flushTimer);
+    clearTimeout(s.holdTimer);
     this.sessions.delete(id);
     this.removeTabEnv(id);
     try {
@@ -291,6 +302,48 @@ export class PtyManager {
     } catch {
       // Already gone.
     }
+  }
+
+  /**
+   * Park shells that are moving to another window (a tab dragged out): their
+   * output waits in the buffer until that window adopts them. Shells nobody
+   * adopts within 20 s are stopped, so none run on unseen.
+   */
+  hold(ids, webContents) {
+    const held = [];
+    for (const id of ids) {
+      const s = this.sessions.get(id);
+      if (!s || s.webContents !== webContents) continue;
+      s.held = true;
+      s.webContents = null;
+      clearTimeout(s.holdTimer);
+      s.holdTimer = setTimeout(() => {
+        if (s.held) this.kill(id);
+      }, 20000);
+      held.push(id);
+    }
+    return held;
+  }
+
+  /** A window takes over a parked shell; buffered output follows. */
+  adopt(id, webContents) {
+    const s = this.sessions.get(id);
+    if (!s || !s.held) return null;
+    clearTimeout(s.holdTimer);
+    s.held = false;
+    s.webContents = webContents;
+    s.unacked = 0;
+    if (s.paused) {
+      s.paused = false;
+      s.proc.resume();
+    }
+    s.flush();
+    if (s.pendingExit) {
+      s.send('pty:exit', s.pendingExit);
+      this.sessions.delete(id);
+      this.removeTabEnv(id);
+    }
+    return { id, shellName: s.shellName, process: s.lastProcess, exited: Boolean(s.pendingExit) };
   }
 
   killForWebContents(webContents) {

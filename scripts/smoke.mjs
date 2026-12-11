@@ -472,6 +472,45 @@ try {
   await waitFor('pane closes on exit', async () => (await state()).panes === 1);
   check('a pane closes when its shell exits', true);
 
+  // Dragging a tab out of the window: it becomes its own window, with the
+  // same running shell and its history.
+  {
+    await run('tab.new');
+    await waitFor('a tab to drag out', async () => (await state()).tabs === 2);
+    await waitForScreen(/% ?$/m);
+    await type('export TORN=yes-$$; echo torn-$TORN\r');
+    await waitForScreen(/^torn-yes-\d+$/m);
+    const pid = await page.evaluate(() => window.__neo.app.workspace.activeSession.ptyId);
+    const box = await page.locator('.tab').nth(1).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y + 160, { steps: 10 });
+    check('pulling a tab out of the row lifts it as a window preview', await page.evaluate(() => Boolean(document.querySelector('.tear-ghost .tear-window'))));
+    await page.mouse.up();
+    const other = await waitFor('the new window', async () => (await app.windows()).find((w) => w !== page && !w.isClosed()) || null, 10000);
+    await other.waitForSelector('html[data-ready]');
+    const moved = await waitFor('the moved tab', async () => other.evaluate(() => {
+      const s = window.__neo.app.workspace.activeSession;
+      if (!s || s.ptyId === null) return null;
+      const b = s.term.buffer.active;
+      const lines = [];
+      for (let i = 0; i < b.length; i++) lines.push(b.getLine(i)?.translateToString(true) ?? '');
+      return { ptyId: s.ptyId, history: lines.some((l) => /^torn-yes-\d+$/.test(l)) };
+    }), 10000);
+    check('the dragged-out tab opens in its own window with the same shell and history', moved.ptyId === pid && moved.history, JSON.stringify(moved));
+    check('the first window keeps its other tab', (await state()).tabs === 1);
+    await other.evaluate(() => window.__neo.app.workspace.activeSession.send('echo again-$TORN\r'));
+    await waitFor('the moved shell answers', async () => other.evaluate(() => {
+      const b = window.__neo.app.workspace.activeSession.term.buffer.active;
+      for (let i = 0; i < b.length; i++) if (/^again-yes-\d+$/.test(b.getLine(i)?.translateToString(true) ?? '')) return true;
+      return false;
+    }), 8000);
+    check('the moved shell keeps running in the new window', true);
+    await other.evaluate(() => window.neo.window.close({ confirmed: true }));
+    await waitFor('the new window closes', async () => (await app.windows()).filter((w) => !w.isClosed()).length === 1, 8000);
+  }
+
   await sleep(500);
   const saved = JSON.parse(fs.readFileSync(path.join(configDir, 'config.json'), 'utf8'));
   check('settings file keeps only what changed', saved.shell?.startIn === home && saved.text === undefined

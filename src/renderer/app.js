@@ -418,7 +418,9 @@ async function start() {
 
   if (info.isTest) window.__neo = { app, ptySessions, get ui() { return { tabStrip, statusBar, palette, settings, findBar, ask }; } };
 
-  await app.workspace.newTab({ cwd: info.initialCwd });
+  // A window opened by dragging a tab out of another starts with that tab.
+  if (info.detached) await app.workspace.adoptTab(info.detached);
+  else await app.workspace.newTab({ cwd: info.initialCwd });
   root.dataset.ready = 'true';
   if (info.configError) app.toast(info.configError, { long: true });
 }

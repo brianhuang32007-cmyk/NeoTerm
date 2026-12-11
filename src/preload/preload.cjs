@@ -21,6 +21,12 @@ contextBridge.exposeInMainWorld('neo', {
     onError: (callback) => on('config:error', callback),
   },
 
+  // Dragging a tab out of the window into a new one.
+  tearOff: {
+    start: (payload, grab) => ipcRenderer.invoke('tab:tear-off', payload, grab),
+    move: () => ipcRenderer.send('tab:tear-off-move'),
+    end: () => ipcRenderer.send('tab:tear-off-end'),
+  },
   ask: {
     start: (options) => ipcRenderer.send('ask:start', options),
     stop: (id) => ipcRenderer.send('ask:stop', id),
@@ -35,6 +41,7 @@ contextBridge.exposeInMainWorld('neo', {
     cwd: (id) => ipcRenderer.invoke('pty:cwd', id),
     process: (id) => ipcRenderer.invoke('pty:process', id),
     setRepo: (ids, repo) => ipcRenderer.invoke('tab:set-repo', ids, repo),
+    adopt: (id) => ipcRenderer.invoke('pty:adopt', id),
     onData: (callback) => on('pty:data', callback),
     onExit: (callback) => on('pty:exit', callback),
     onProcess: (callback) => on('pty:process', callback),

@@ -2271,3 +2271,68 @@ html.translucent .ask-panel {
   .ask-backdrop, .ask-panel { animation: none; }
   .ask-thinking span { animation: none; opacity: 0.7; }
 }
+
+/* ---- pulling a tab out into a new window ------------------------------------ */
+
+/* The floating preview: the tab on top of a small window, following the
+   cursor (translate set in tabstrip.js). Letting go makes it a real window,
+   which fades in where this fades out. */
+.tear-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  /* Block, not a column flexbox: the row's flex-basis for tabs would
+     otherwise be read as their height here. */
+  display: block;
+  pointer-events: none;
+  transform-origin: 30px 20px;
+  animation: tear-lift 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+@keyframes tear-lift {
+  from { scale: 0.92; opacity: 0.6; }
+}
+
+.tear-ghost .tab {
+  min-width: 0;
+}
+
+.tear-window {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: -1px;
+  padding: 18px 18px;
+  border-radius: 0 16px 16px 16px;
+  background:
+    radial-gradient(90% 70% at 0% 110%, color-mix(in oklab, var(--ansi-5) 18%, transparent), transparent 60%),
+    color-mix(in oklab, var(--bg), var(--ansi-12) 6%);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, var(--ansi-13) 55%, transparent),
+    0 22px 50px -14px rgb(0 0 0 / 0.7),
+    0 0 34px -10px color-mix(in oklab, var(--ansi-13) 60%, transparent);
+  animation: tear-window-in 0.22s ease-out;
+  transform-origin: top left;
+}
+
+@keyframes tear-window-in {
+  from { opacity: 0; scale: 0.85; }
+}
+
+/* A hint of text, so it reads as a terminal window. */
+.tear-window span {
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--fg) 16%, transparent);
+}
+
+html.dragging-tab.tearing-tab,
+html.dragging-tab.tearing-tab * {
+  cursor: grabbing !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tear-ghost, .tear-window { animation: none; }
+}

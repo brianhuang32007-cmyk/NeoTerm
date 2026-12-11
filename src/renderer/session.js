@@ -5,7 +5,7 @@ import { acceleratorFromEvent, isShellName, processName } from '../shared/defaul
 import { fontStack, loadFont } from './fonts.js';
 import { formatDuration, frameThrottle, h, icon, shellQuote } from './lib/util.js';
 import { seeThrough, xtermTheme } from './theme.js';
-import { FitAddon, SearchAddon, Terminal, Unicode11Addon, WebLinksAddon, WebglAddon } from './vendor.js';
+import { FitAddon, SearchAddon, SerializeAddon, Terminal, Unicode11Addon, WebLinksAddon, WebglAddon } from './vendor.js';
 
 const ACK_EVERY = 50_000; // characters drawn between progress reports to the main process
 const MAX_PROMPT_MARKS = 3000;
@@ -16,9 +16,10 @@ export class TerminalSession {
    * @param {object} app  shared app object (config, theme, info, event hooks)
    * @param {{ cwd?: string|null }} options
    */
-  constructor(app, { cwd = null, repo = null } = {}) {
+  constructor(app, { cwd = null, repo = null, adopt = null } = {}) {
     this.app = app;
     this.repo = repo; // the tab's push target, for a pane opened in that tab
+    this.adopt = adopt; // a snapshot from another window: take over its running shell
     this.key = `p${nextKey++}`;
     this.ptyId = null;
     this.startCwd = cwd;
@@ -122,8 +123,10 @@ export class TerminalSession {
 
     this.fitAddon = new FitAddon();
     this.searchAddon = new SearchAddon();
+    this.serializeAddon = new SerializeAddon(); // for moving this pane to another window
     term.loadAddon(this.fitAddon);
     term.loadAddon(this.searchAddon);
+    term.loadAddon(this.serializeAddon);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = '11';
     term.loadAddon(new WebLinksAddon((event, uri) => this.openLink(event, uri), {
@@ -137,6 +140,11 @@ export class TerminalSession {
     this.resizeObserver.observe(this.termEl);
 
     this.registerHandlers();
+
+    if (this.adopt) {
+      await this.adoptShell();
+      return;
+    }
 
     const result = await window.neo.pty.create({ cols: term.cols, rows: term.rows, cwd: this.startCwd, repo: this.repo });
     if (this.disposed) {
@@ -246,6 +254,59 @@ export class TerminalSession {
     }
   }
 
+  /**
+   * Everything another window needs to carry on this pane: its screen and
+   * history (colours included), folder and shell. The shell keeps running.
+   */
+  snapshot() {
+    return {
+      ptyId: this.ptyId,
+      state: this.serializeAddon ? this.serializeAddon.serialize({ scrollback: 5000 }) : '',
+      cwd: this.cwd,
+      shellName: this.shellName,
+      process: this.process,
+      programTitle: this.programTitle,
+      hasIntegration: this.hasIntegration,
+      exited: this.exited,
+    };
+  }
+
+  /** Pick up a pane moved here from another window. */
+  async adoptShell() {
+    const snap = this.adopt;
+    this.adopt = null;
+    const { term } = this;
+    if (snap.state) await new Promise((resolve) => term.write(snap.state, resolve));
+    this.cwd = snap.cwd;
+    this.shellName = snap.shellName;
+    this.process = snap.process || snap.shellName;
+    this.programTitle = snap.programTitle || '';
+    this.hasIntegration = Boolean(snap.hasIntegration);
+    if (snap.exited || snap.ptyId === null) {
+      this.exited = true;
+      this.app.sessionChanged(this);
+      return;
+    }
+    this.ptyId = snap.ptyId;
+    this.app.registerPty(this); // before adopting: buffered output arrives straight away
+    const result = await window.neo.pty.adopt(snap.ptyId);
+    if (this.disposed) return;
+    if (!result) {
+      this.app.unregisterPty(this);
+      this.exited = true;
+      this.showNotice('This terminal’s shell ended while it was being moved.', '');
+      return;
+    }
+    window.neo.pty.resize(this.ptyId, term.cols, term.rows);
+    this.app.sessionChanged(this);
+  }
+
+  /** Leave this window without stopping the shell (it is moving to another). */
+  release() {
+    this.released = true;
+    this.dispose();
+  }
+
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
@@ -254,7 +315,7 @@ export class TerminalSession {
     clearTimeout(this.cwdTimer);
     if (this.ptyId !== null) {
       this.app.unregisterPty(this);
-      if (!this.exited) window.neo.pty.kill(this.ptyId);
+      if (!this.exited && !this.released) window.neo.pty.kill(this.ptyId);
     }
     this.disableWebgl();
     this.term?.dispose();
