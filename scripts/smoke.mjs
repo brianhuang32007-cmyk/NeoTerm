@@ -241,7 +241,13 @@ try {
   {
     await page.locator('.tab').nth(0).locator('.tab-icon').click();
     await page.waitForSelector('.tab-settings');
-    check('the tab icon opens tab settings', await page.evaluate(() => document.activeElement?.id === 'ts-name'));
+    check('the tab icon opens tab settings, centred over the app', await page.evaluate(() => {
+      const app = document.querySelector('#app').getBoundingClientRect();
+      const p = document.querySelector('.tab-settings').getBoundingClientRect();
+      const centred = Math.abs((p.left + p.right) / 2 - (app.left + app.right) / 2) < 2
+        && Math.abs((p.top + p.bottom) / 2 - (app.top + app.bottom) / 2) < 2;
+      return centred && document.activeElement?.id === 'ts-name';
+    }));
     await page.fill('#ts-repo', 'nope; rm -rf ~');
     await page.click('.tab-settings .btn.primary');
     await sleep(150);

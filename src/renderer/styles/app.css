@@ -1806,11 +1806,34 @@ html.glow .tab.active::after {
   box-shadow: none;
 }
 
-.tab-settings {
+/* Dims the app behind the panel, like the command palette, and stops at
+   the glowing frame. */
+.ts-backdrop {
   position: fixed;
+  inset: 0;
   z-index: 70;
-  width: 380px;
-  max-width: calc(100vw - 2 * var(--glow-margin, 0px) - 24px);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.28);
+  animation: ts-fade 0.14s ease-out;
+}
+
+html.glow .ts-backdrop {
+  inset: var(--glow-margin);
+  border-radius: var(--frame-radius);
+}
+
+@keyframes ts-fade {
+  from { opacity: 0; }
+}
+
+.tab-settings {
+  position: relative;
+  width: 400px;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
   background: var(--raise);
@@ -1825,7 +1848,7 @@ html.translucent .tab-settings {
 }
 
 @keyframes ts-in {
-  from { opacity: 0; translate: 0 -4px; }
+  from { opacity: 0; scale: 0.97; }
 }
 
 .ts-form {
@@ -1926,6 +1949,6 @@ html.translucent .tab-settings {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab-settings { animation: none; }
+  .tab-settings, .ts-backdrop { animation: none; }
   html.glow .tab { transition: none; }
 }

@@ -14,6 +14,7 @@ export class TabSettings {
     return Boolean(this.el);
   }
 
+  /** anchor: the tab's icon, lit while its settings are open. */
   open(tab, anchor) {
     this.close();
     this.tab = tab;
@@ -79,37 +80,23 @@ export class TabSettings {
       }
     });
 
-    this.el = h('div', {
-      class: 'tab-settings', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'ts-title',
+    // Centred over the app on a dimmed backdrop; clicking the backdrop
+    // closes it without saving, like Cancel.
+    const panel = h('div', {
+      class: 'tab-settings', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ts-title',
     }, form);
+    this.el = h('div', {
+      class: 'ts-backdrop',
+      onpointerdown: (event) => {
+        if (event.target === this.el) this.close();
+      },
+    }, panel);
     document.body.append(this.el);
-    this.place(anchor);
     anchor?.classList.add('open');
     this.anchor = anchor;
 
-    // Click elsewhere to close without saving, like Cancel.
-    this.outside = (event) => {
-      if (!this.el?.contains(event.target) && !anchor?.contains(event.target)) this.close();
-    };
-    setTimeout(() => window.addEventListener('pointerdown', this.outside, true));
-    this.reposition = () => this.place(this.anchor);
-    window.addEventListener('resize', this.reposition);
-
     name.focus();
     name.select();
-  }
-
-  /** Under the icon, kept inside the window. */
-  place(anchor) {
-    if (!this.el) return;
-    const box = anchor?.getBoundingClientRect();
-    const margin = 12;
-    const width = this.el.offsetWidth;
-    const app = document.querySelector('#app').getBoundingClientRect();
-    let left = box ? box.left - 10 : app.left + 80;
-    left = Math.max(app.left + margin, Math.min(left, app.right - width - margin));
-    this.el.style.left = `${Math.round(left)}px`;
-    this.el.style.top = `${Math.round((box ? box.bottom : app.top + 52) + 8)}px`;
   }
 
   async save({ name, repo, context }, error) {
@@ -143,8 +130,6 @@ export class TabSettings {
 
   close() {
     if (!this.el) return;
-    window.removeEventListener('pointerdown', this.outside, true);
-    window.removeEventListener('resize', this.reposition);
     this.anchor?.classList.remove('open');
     this.el.remove();
     this.el = null;
