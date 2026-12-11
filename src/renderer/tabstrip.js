@@ -12,6 +12,29 @@ const TAB_COLORS = [
   { label: 'Magenta', ansi: 5 },
 ];
 
+// Tab motion: other tabs slide aside as one is dragged past them, and a
+// dropped tab settles into its slot. Off for people who ask for less motion.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const SLIDE = { duration: 190, easing: 'cubic-bezier(0.22, 0.9, 0.32, 1)' };
+const SETTLE = { duration: 220, easing: 'cubic-bezier(0.18, 0.95, 0.3, 1.04)' };
+
+/** Where an element's layout puts it, ignoring any translate on it. */
+function layoutLeft(el) {
+  const shift = parseFloat(getComputedStyle(el).translate) || 0;
+  return el.getBoundingClientRect().left - shift;
+}
+
+/**
+ * Slide from where `el` was on screen (`from`, a viewport x) to where the
+ * layout now puts it, picking up from any slide already under way.
+ */
+function slideFrom(el, from) {
+  const dx = from - layoutLeft(el);
+  for (const animation of el.getAnimations()) animation.cancel();
+  if (reduceMotion.matches || Math.abs(dx) < 0.5) return;
+  el.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], SLIDE);
+}
+
 export class TabStrip {
   constructor(app, workspace, el) {
     this.app = app;
@@ -167,21 +190,31 @@ export class TabStrip {
       el.style.translate = `${left - natural.left}px 0`;
     };
 
-    // Swap with a neighbour once the dragged tab's middle passes its middle.
+    // Swap with a neighbour once the dragged tab's middle passes the middle of
+    // that neighbour's slot (its slot, not where its slide has got to, so a
+    // swap can't undo itself mid-slide).
     const reorder = () => {
       const tabs = this.workspace.tabs;
       const from = tabs.indexOf(tab);
       const box = el.getBoundingClientRect();
       const middle = box.left + box.width / 2;
-      const rect = (t) => t && this.items.get(t.id)?.el.getBoundingClientRect();
-      const before = rect(tabs[from - 1]);
-      const after = rect(tabs[from + 1]);
+      const slotMiddle = (t) => {
+        const other = t && this.items.get(t.id)?.el;
+        return other ? layoutLeft(other) + other.offsetWidth / 2 : null;
+      };
+      const before = slotMiddle(tabs[from - 1]);
+      const after = slotMiddle(tabs[from + 1]);
       let to = from;
-      if (before && middle < before.left + before.width / 2) to = from - 1;
-      else if (after && middle > after.left + after.width / 2) to = from + 1;
+      if (before !== null && middle < before) to = from - 1;
+      else if (after !== null && middle > after) to = from + 1;
       if (to === from) return;
+      // Note where every other tab is on screen, reorder, then slide each from
+      // there to its new slot.
+      const others = [...this.items.values()].map((item) => item.el).filter((e) => e !== el);
+      const was = new Map(others.map((e) => [e, e.getBoundingClientRect().left]));
       this.workspace.moveTab(tab, to);
       this.render(); // reorder the row now, not next frame, so place() measures the new spot
+      for (const e of others) slideFrom(e, was.get(e));
       place();
     };
 
@@ -207,8 +240,11 @@ export class TabStrip {
       if (!dragging) {
         if (Math.abs(lastX - startX) < 5) return;
         dragging = true;
+        el.neoDrag = (el.neoDrag || 0) + 1; // a settle still landing from a last drag must not undo this one
+        for (const animation of el.getAnimations()) animation.finish();
         el.classList.add('dragging');
         this.el.classList.add('reordering');
+        document.documentElement.classList.add('dragging-tab');
       }
       place();
       reorder();
@@ -221,12 +257,25 @@ export class TabStrip {
       window.removeEventListener('blur', stop);
       clearInterval(scrollTimer);
       if (!dragging) return;
-      // Glide into its slot.
-      el.classList.add('settling');
-      el.classList.remove('dragging');
-      this.el.classList.remove('reordering');
+      // Settle into the slot from wherever it was let go. It stays lifted
+      // (solid, above the others) until it lands.
+      const from = el.getBoundingClientRect().left;
       el.style.translate = '';
-      setTimeout(() => el.classList.remove('settling'), 160);
+      slideFrom(el, from);
+      const drag = el.neoDrag;
+      const land = () => {
+        if (el.neoDrag !== drag) return; // picked up again before it landed
+        el.classList.remove('dragging');
+        this.el.classList.remove('reordering');
+        document.documentElement.classList.remove('dragging-tab');
+      };
+      const settling = el.getAnimations().find((animation) => !(animation instanceof CSSTransition));
+      if (settling) {
+        settling.effect.updateTiming(SETTLE);
+        settling.finished.then(land, land);
+      } else {
+        land();
+      }
       this.workspace.activeSession?.focus();
     };
     // On the window, not the tab: reordering moves the tab within the row,
@@ -236,6 +285,7 @@ export class TabStrip {
     window.addEventListener('pointercancel', stop, true);
     window.addEventListener('blur', stop);
   }
+
 
 
   // ---- rename ---------------------------------------------------------------------

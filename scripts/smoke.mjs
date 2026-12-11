@@ -249,11 +249,20 @@ try {
       await page.mouse.down();
       await page.mouse.move(box.x - 10, y, { steps: 4 });
       const moved = (await page.locator('.tab.dragging').boundingBox()).x - box.x;
+      lifted.push(await page.evaluate(() => {
+        // Solid: the text of tabs it passes over must not show through it.
+        const bg = getComputedStyle(document.querySelector('.tab.dragging')).backgroundColor;
+        const alpha = bg.startsWith('rgba') ? parseFloat(bg.split(',')[3]) : 1;
+        return alpha === 1 ? 'solid' : bg;
+      }));
       await page.mouse.move(toX, y, { steps: 10 });
+      slid.push(await page.evaluate(() => [...document.querySelectorAll('.tab:not(.dragging)')].some((e) => e.getAnimations().length > 0)));
       await page.mouse.up();
       await sleep(250);
       return moved;
     };
+    const lifted = [];
+    const slid = [];
     const first = await page.locator('.tab').nth(0).boundingBox();
     const moved = await drag(1, first.x + 10);
     check('a dragged tab follows the cursor', Math.abs(moved + 30) <= 2, `moved ${moved}px for -30px`);
@@ -261,6 +270,8 @@ try {
     const second = await page.locator('.tab').nth(1).boundingBox();
     await drag(0, second.x + second.width - 10);
     check('dragging it back restores the order', (await order()) === before, await order());
+    check('a dragged tab is solid, so tabs under it never show through', lifted.every((l) => l === 'solid'), lifted.join());
+    check('the tab it passes slides aside instead of jumping', slid.every(Boolean), slid.join());
   }
   await waitForScreen(/% ?$/m);
   check('new tab opens', true);

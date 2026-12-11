@@ -1684,13 +1684,59 @@ html.glow #toasts {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
 }
 
-/* The dragged tab follows the cursor (translate set in tabstrip.js), above
-   the others, and glides into its slot when let go. */
+/* The dragged tab follows the cursor (translate set in tabstrip.js). It is
+   lifted: above the others, solid so their text never shows through it, with
+   a shadow under it. Other tabs slide aside, and it settles when let go
+   (both animated in tabstrip.js). */
 .tab.dragging {
   z-index: 3;
-  cursor: grabbing;
+  transition: box-shadow 0.15s ease-out;
 }
 
-.tab.settling {
-  transition: translate 0.15s ease-out;
+html.dragging-tab,
+html.dragging-tab * {
+  cursor: grabbing !important;
+}
+
+/* No hover flicker on the tabs passing under the cursor. */
+#tabstrip.reordering .tab:not(.dragging):hover {
+  background: none;
+  color: var(--muted);
+}
+
+#tabstrip.reordering .tab:not(.dragging) .tab-close {
+  opacity: 0;
+}
+
+/* Glow mode's open tab is frosted glass; lifted, the same glass sits on a
+   solid base matching the bar behind it, so it stays opaque. */
+html.glow .tab.active.dragging {
+  background:
+    linear-gradient(180deg, var(--glass-top), var(--glass-foot)),
+    color-mix(in oklab, var(--bg), var(--ansi-12) 8%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    inset 1px 0 0 rgb(255 255 255 / 0.16),
+    inset -1px 0 0 rgb(255 255 255 / 0.12),
+    0 10px 26px -8px rgb(0 0 0 / 0.75),
+    0 0 18px -6px color-mix(in oklab, var(--ansi-13) 55%, transparent);
+}
+
+/* Its flared foot joins it to the line below; lifted, it has no foot. */
+html.glow .tab.active.dragging::before,
+html.glow .tab.active.dragging::after {
+  opacity: 0;
+}
+
+html.glow .tab.active::before,
+html.glow .tab.active::after {
+  transition: opacity 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab.dragging,
+  html.glow .tab.active::before,
+  html.glow .tab.active::after {
+    transition: none;
+  }
 }
